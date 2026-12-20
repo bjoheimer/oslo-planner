@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { Lock, LockOpen, X } from 'lucide-react'
 import { usePlan } from '../state/usePlan.ts'
 import { FileStatusPanel } from './FileStatusPanel.tsx'
+import type { LegalTab } from './LegalModal.tsx'
 
 interface MobileFileSheetProps {
   open: boolean
@@ -9,6 +10,7 @@ interface MobileFileSheetProps {
   onTriggerFileInput: () => void
   onRequestReload: () => void
   onToggleLock: () => void
+  onOpenLegal: (tab: LegalTab) => void
 }
 
 export function MobileFileSheet({
@@ -17,6 +19,7 @@ export function MobileFileSheet({
   onTriggerFileInput,
   onRequestReload,
   onToggleLock,
+  onOpenLegal,
 }: MobileFileSheetProps) {
   const { state } = usePlan()
   const isLocked = state.plan?.isPackingLocked ?? false
@@ -120,6 +123,39 @@ export function MobileFileSheet({
                 Packplan fixieren
               </>
             )}
+          </button>
+        </div>
+
+        <div className="mt-4 flex items-center justify-center gap-4 border-t border-[var(--border-hairline)] pt-3 text-xs text-[var(--ink-secondary)]">
+          <button
+            type="button"
+            onClick={() => {
+              onClose()
+              onOpenLegal('impressum')
+            }}
+            className="min-h-[36px] px-1 font-medium hover:text-[var(--ink-primary)]"
+          >
+            Impressum
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              onClose()
+              onOpenLegal('privacy')
+            }}
+            className="min-h-[36px] px-1 font-medium hover:text-[var(--ink-primary)]"
+          >
+            Datenschutz
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              onClose()
+              onOpenLegal('licenses')
+            }}
+            className="min-h-[36px] px-1 font-medium hover:text-[var(--ink-primary)]"
+          >
+            Lizenzen
           </button>
         </div>
       </div>

@@ -20,6 +20,8 @@ import type { AppPhase } from '../types.ts'
 import { getAllPhaseProgress } from '../utils/phaseStats.ts'
 import { FileStatusPanel } from './FileStatusPanel.tsx'
 import { ImportConflictModal } from './ImportConflictModal.tsx'
+import { LegalModal } from './LegalModal.tsx'
+import type { LegalTab } from './LegalModal.tsx'
 import { MobileFileSheet } from './MobileFileSheet.tsx'
 import { PackingView } from './packing/PackingView.tsx'
 import { ReloadTemplateModal } from './ReloadTemplateModal.tsx'
@@ -92,6 +94,7 @@ export function AppShell() {
   const [unlockModalOpen, setUnlockModalOpen] = useState(false)
   const [reloadModalOpen, setReloadModalOpen] = useState(false)
   const [demoBannerDismissed, setDemoBannerDismissed] = useState(false)
+  const [legalTab, setLegalTab] = useState<LegalTab | null>(null)
   const [isOffline, setIsOffline] = useState(
     () => (typeof navigator !== 'undefined' ? !navigator.onLine : false),
   )
@@ -303,6 +306,36 @@ export function AppShell() {
               </>
             )}
           </button>
+
+          <div
+            aria-label="Rechtliche Hinweise"
+            className="flex items-center justify-between border-t border-[var(--border-hairline)] pt-2 text-[11px] text-[var(--ink-secondary)]"
+          >
+            <button
+              type="button"
+              data-testid="legal-link-impressum"
+              onClick={() => setLegalTab('impressum')}
+              className="rounded px-1 py-0.5 font-medium transition-colors hover:text-[var(--ink-primary)]"
+            >
+              Impressum
+            </button>
+            <button
+              type="button"
+              data-testid="legal-link-privacy"
+              onClick={() => setLegalTab('privacy')}
+              className="rounded px-1 py-0.5 font-medium transition-colors hover:text-[var(--ink-primary)]"
+            >
+              Datenschutz
+            </button>
+            <button
+              type="button"
+              data-testid="legal-link-licenses"
+              onClick={() => setLegalTab('licenses')}
+              className="rounded px-1 py-0.5 font-medium transition-colors hover:text-[var(--ink-primary)]"
+            >
+              Lizenzen
+            </button>
+          </div>
         </div>
       </aside>
 
@@ -509,6 +542,36 @@ export function AppShell() {
             />
           )}
           {activePhase === 'ankunft' && <AnkunftView hideCompleted={hideCompleted} />}
+
+          <footer
+            aria-label="Rechtliche Hinweise"
+            className="mt-6 flex items-center justify-center gap-4 border-t border-[var(--border-hairline)] pt-3 text-xs text-[var(--ink-secondary)] lg:hidden"
+          >
+            <button
+              type="button"
+              data-testid="mobile-legal-impressum"
+              onClick={() => setLegalTab('impressum')}
+              className="min-h-[36px] px-1 font-medium"
+            >
+              Impressum
+            </button>
+            <button
+              type="button"
+              data-testid="mobile-legal-privacy"
+              onClick={() => setLegalTab('privacy')}
+              className="min-h-[36px] px-1 font-medium"
+            >
+              Datenschutz
+            </button>
+            <button
+              type="button"
+              data-testid="mobile-legal-licenses"
+              onClick={() => setLegalTab('licenses')}
+              className="min-h-[36px] px-1 font-medium"
+            >
+              Lizenzen
+            </button>
+          </footer>
         </main>
       </div>
 
@@ -558,6 +621,12 @@ export function AppShell() {
         onTriggerFileInput={triggerFileInput}
         onRequestReload={handleRequestReload}
         onToggleLock={handleRequestLockToggle}
+        onOpenLegal={(tab) => setLegalTab(tab)}
+      />
+      <LegalModal
+        open={legalTab !== null}
+        initialTab={legalTab ?? 'impressum'}
+        onClose={() => setLegalTab(null)}
       />
       <ImportConflictModal />
       <UnlockConfirmModal

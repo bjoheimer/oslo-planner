@@ -259,6 +259,20 @@ test.describe('Desktop (1440×900)', () => {
     await expect(page.locator('[data-testid^="plan-task-"]')).toHaveCount(3)
     await page.getByTestId('desktop-stage-woche-1').click()
     await expect(page.locator('[data-testid^="plan-task-"]')).toHaveCount(3)
+
+    // Rechtliches-Modal: Impressum, Datenschutz & Lizenzen prüfen
+    await page.getByTestId('legal-link-impressum').click()
+    const legalDialog = page.getByRole('dialog')
+    await expect(legalDialog).toContainText('§ 5 DDG')
+    await expect(legalDialog).toContainText('Björn Aheimer')
+    await page.getByTestId('legal-tab-privacy').click()
+    await expect(legalDialog).toContainText('GitHub Pages')
+    await expect(legalDialog).toContainText('TDDDG')
+    await page.getByTestId('legal-tab-licenses').click()
+    await expect(legalDialog).toContainText('lucide-react')
+    await expect(legalDialog).toContainText('workbox')
+    await legalDialog.getByRole('button', { name: 'Schließen', exact: true }).last().click()
+    await expect(legalDialog).toHaveCount(0)
   })
 })
 
@@ -390,5 +404,15 @@ test.describe('Mobile (390×844)', () => {
     expect(errors).toEqual([])
     await context.setOffline(false)
     await expect(page.getByTestId('offline-badge')).toHaveCount(0)
+
+    // Mobile Legal-Modal prüfen (kein Overflow)
+    await page.getByTestId('mobile-legal-privacy').click()
+    const legalDialog = page.getByRole('dialog')
+    await expect(legalDialog).toContainText('Datenschutzerklärung')
+    const noOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    )
+    expect(noOverflow).toBe(true)
+    await legalDialog.getByRole('button', { name: 'Schließen', exact: true }).last().click()
   })
 })

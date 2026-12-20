@@ -36,4 +36,9 @@ Das Build-Ergebnis in `dist/` besteht ausschließlich aus statischen Dateien.
 
 ## Einsatz-Workflow (Desktop ↔ iPhone)
 1. **Desktop (Chromium):** Live-App öffnen → **Öffnen** → deine lokale `oslo-plan.json` wählen. Im Planungsmodus bearbeiten und mit `Cmd/Ctrl + S` direkt überschreiben. Sobald alles steht: **Packplan fixieren**.
-2. **iPhone (Safari):** URL in **Safari** öffnen → *Teilen → Zum Home-Bildschirm*. Einmal online starten (cached App + Demo-Vorlage), dann deine `oslo-plan.json` aus iCloud Drive öffnen und offline im Laden/beim Packen abhaken. Zum Zurücksyncen: Datei-Status-Pille → **Speichern / Exportieren** → in iCloud Drive ersetzen oder per AirDrop senden.
+2. **iPhone (Safari):** URL in **Safari** öffnen → *Teilen → Zum Home-Bildschirm*. Einmal online starten (cached App + Demo-Vorlage), dann deine `oslo-plan.json` aus iCloud Drive öffnen und offline im Laden/beim Packen abhaken. Zum Zurücksyncen: Datei-Status-Pille → **Plan sichern / teilen** → in iCloud Drive ersetzen oder per AirDrop senden.
+
+## Lizenz & Rechtliches
+- **Lizenz:** [MIT License](LICENSE) (`Copyright (c) 2026 bjoheimer`)
+- **Impressum:** [IMPRESSUM.md](IMPRESSUM.md) (gemäß § 5 DDG)
+- **Datenschutz & Drittanbieter-Lizenzen:** Direkt in der App über *Impressum · Datenschutz · Lizenzen* erreichbar (kein Backend, keine Cookies, kein Tracking, keine externen Schriftarten/CDNs).
