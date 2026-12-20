@@ -1,0 +1,662 @@
+{
+  "schemaVersion": 1,
+  "planId": "oslo-demo",
+  "planTitle": "Oslo Semester Planner (Demo)",
+  "updatedAt": "2026-12-20T12:00:00.000Z",
+  "isPackingLocked": false,
+  "packingMode": "outbound",
+  "containers": [
+    {
+      "id": "on-body",
+      "name": "Am Körper beim Flug",
+      "category": "on-body",
+      "note": "Schwerste Kleidung auf dem Flug tragen",
+      "order": 0
+    },
+    {
+      "id": "carry-on-1",
+      "name": "Handgepäck 1: Technik-Rucksack",
+      "category": "carry-on",
+      "note": "Uni, Dokumente & Wertsachen",
+      "order": 1
+    },
+    {
+      "id": "carry-on-2",
+      "name": "Handgepäck 2: Kabinentrolley",
+      "category": "carry-on",
+      "note": "Reise-Kosmetik (max. 100 ml) & Ersatzsachen",
+      "order": 2
+    },
+    {
+      "id": "checked-1",
+      "name": "Aufgabekoffer 1",
+      "category": "checked",
+      "maxWeightKg": 23,
+      "note": "Alltagskleidung, Schuhe & Pflege",
+      "order": 3
+    },
+    {
+      "id": "checked-2",
+      "name": "Aufgabekoffer 2",
+      "category": "checked",
+      "maxWeightKg": 23,
+      "note": "Wohnen, Outdoor & Sport",
+      "order": 4
+    },
+    {
+      "id": "parents-later",
+      "name": "Nachlieferung / Sommer",
+      "category": "parents-later",
+      "note": "Leichtere Kleidung für Frühjahr & Sommer",
+      "order": 5
+    }
+  ],
+  "packingItems": [
+    {
+      "id": "pack-001",
+      "name": "Winterstiefel",
+      "quantity": "1x",
+      "containerId": "on-body",
+      "purpose": "alltag",
+      "subType": "schuhe",
+      "note": "Schwerstes Paar direkt anziehen",
+      "packedOutbound": false,
+      "packedReturn": false
+    },
+    {
+      "id": "pack-002",
+      "name": "Daunen-Winterjacke",
+      "quantity": "1x",
+      "containerId": "on-body",
+      "purpose": "alltag",
+      "subType": "jacke",
+      "packedOutbound": false,
+      "packedReturn": false
+    },
+    {
+      "id": "pack-003",
+      "name": "Schal & Mütze",
+      "quantity": "1x Set",
+      "containerId": "on-body",
+      "purpose": "alltag",
+      "subType": "accessoire",
+      "packedOutbound": false,
+      "packedReturn": false
+    },
+    {
+      "id": "pack-004",
+      "name": "Jeans dunkelblau",
+      "quantity": "1x",
+      "containerId": "on-body",
+      "purpose": "alltag",
+      "subType": "unterteil",
+      "packedOutbound": false,
+      "packedReturn": false
+    },
+    {
+      "id": "pack-005",
+      "name": "Smartphone & Smartwatch",
+      "quantity": "1x",
+      "containerId": "on-body",
+      "purpose": "technik-uni",
+      "subType": "elektronik",
+      "packedOutbound": false,
+      "packedReturn": false
+    },
+    {
+      "id": "pack-006",
+      "name": "Ausweis / Reisepass & EC-Karte",
+      "quantity": "1x",
+      "containerId": "carry-on-1",
+      "purpose": "dokumente",
+      "subType": "dokument",
+      "packedOutbound": false,
+      "packedReturn": false
+    },
+    {
+      "id": "pack-007",
+      "name": "Zulassungsbescheid & Mietvertrag",
+      "quantity": "1x",
+      "containerId": "carry-on-1",
+      "purpose": "dokumente",
+      "subType": "dokument",
+      "note": "Ausgedruckt und digital speichern",
+      "packedOutbound": false,
+      "packedReturn": false
+    },
+    {
+      "id": "pack-008",
+      "name": "Erasmus-Unterlagen",
+      "quantity": "1x",
+      "containerId": "carry-on-1",
+      "purpose": "dokumente",
+      "subType": "dokument",
+      "note": "Certificate of Arrival, Grant & Learning Agreement",
+      "packedOutbound": false,
+      "packedReturn": false
+    },
+    {
+      "id": "pack-009",
+      "name": "Krankenversicherungs-Nachweis (EHIC)",
+      "quantity": "1x",
+      "containerId": "carry-on-1",
+      "purpose": "dokumente",
+      "subType": "dokument",
+      "packedOutbound": false,
+      "packedReturn": false
+    },
+    {
+      "id": "pack-010",
+      "name": "Laptop & Netzteil",
+      "quantity": "1x",
+      "containerId": "carry-on-1",
+      "purpose": "technik-uni",
+      "subType": "elektronik",
+      "packedOutbound": false,
+      "packedReturn": false
+    },
+    {
+      "id": "pack-011",
+      "name": "Tablet & Maus",
+      "quantity": "1x",
+      "containerId": "carry-on-1",
+      "purpose": "technik-uni",
+      "subType": "elektronik",
+      "packedOutbound": false,
+      "packedReturn": false
+    },
+    {
+      "id": "pack-012",
+      "name": "Kopfhörer & Powerbank",
+      "quantity": "1x",
+      "containerId": "carry-on-1",
+      "purpose": "technik-uni",
+      "subType": "elektronik",
+      "packedOutbound": false,
+      "packedReturn": false
+    },
+    {
+      "id": "pack-013",
+      "name": "USB-C-Ladekabel & Adapter",
+      "quantity": "1x Set",
+      "containerId": "carry-on-1",
+      "purpose": "technik-uni",
+      "subType": "elektronik",
+      "packedOutbound": false,
+      "packedReturn": false
+    },
+    {
+      "id": "pack-014",
+      "name": "Ladestation (Handy / Uhr / Kopfhörer)",
+      "quantity": "1x",
+      "containerId": "carry-on-1",
+      "purpose": "technik-uni",
+      "subType": "elektronik",
+      "packedOutbound": false,
+      "packedReturn": false
+    },
+    {
+      "id": "pack-015",
+      "name": "WLAN-Router",
+      "quantity": "1x",
+      "containerId": "carry-on-2",
+      "purpose": "wohnen",
+      "subType": "elektronik",
+      "packedOutbound": false,
+      "packedReturn": false
+    },
+    {
+      "id": "pack-016",
+      "name": "Reise-Kosmetik im 1-L-Beutel",
+      "quantity": "1x Set",
+      "containerId": "carry-on-2",
+      "purpose": "kosmetik-medizin",
+      "subType": "pflege-medizin",
+      "note": "Max. 100 ml pro Behälter",
+      "packedOutbound": false,
+      "packedReturn": false
+    },
+    {
+      "id": "pack-017",
+      "name": "Elektrische Zahnbürste + Ladegerät",
+      "quantity": "1x",
+      "containerId": "carry-on-2",
+      "purpose": "kosmetik-medizin",
+      "subType": "elektronik",
+      "packedOutbound": false,
+      "packedReturn": false
+    },
+    {
+      "id": "pack-018",
+      "name": "Trinkflasche",
+      "quantity": "1x",
+      "containerId": "carry-on-2",
+      "purpose": "alltag",
+      "subType": "ausruestung",
+      "packedOutbound": false,
+      "packedReturn": false
+    },
+    {
+      "id": "pack-019",
+      "name": "Schlafmaske",
+      "quantity": "1x",
+      "containerId": "carry-on-2",
+      "purpose": "alltag",
+      "subType": "accessoire",
+      "packedOutbound": false,
+      "packedReturn": false
+    },
+    {
+      "id": "pack-020",
+      "name": "Unterwäsche & Socken",
+      "quantity": "10x",
+      "containerId": "checked-1",
+      "purpose": "alltag",
+      "subType": "unterwaesche-socken",
+      "packedOutbound": false,
+      "packedReturn": false
+    },
+    {
+      "id": "pack-021",
+      "name": "Strickpullover dunkelblau",
+      "quantity": "1x",
+      "containerId": "checked-1",
+      "purpose": "alltag",
+      "subType": "oberteil",
+      "packedOutbound": false,
+      "packedReturn": false
+    },
+    {
+      "id": "pack-022",
+      "name": "Strickpullover grau",
+      "quantity": "1x",
+      "containerId": "checked-1",
+      "purpose": "alltag",
+      "subType": "oberteil",
+      "packedOutbound": false,
+      "packedReturn": false
+    },
+    {
+      "id": "pack-023",
+      "name": "T-Shirts Alltag",
+      "quantity": "6x",
+      "containerId": "checked-1",
+      "purpose": "alltag",
+      "subType": "oberteil",
+      "packedOutbound": false,
+      "packedReturn": false
+    },
+    {
+      "id": "pack-024",
+      "name": "Hemd weiß",
+      "quantity": "2x",
+      "containerId": "checked-1",
+      "purpose": "alltag",
+      "subType": "oberteil",
+      "packedOutbound": false,
+      "packedReturn": false
+    },
+    {
+      "id": "pack-025",
+      "name": "Longsleeve",
+      "quantity": "3x",
+      "containerId": "checked-1",
+      "purpose": "alltag",
+      "subType": "oberteil",
+      "packedOutbound": false,
+      "packedReturn": false
+    },
+    {
+      "id": "pack-026",
+      "name": "Chino beige",
+      "quantity": "2x",
+      "containerId": "checked-1",
+      "purpose": "alltag",
+      "subType": "unterteil",
+      "packedOutbound": false,
+      "packedReturn": false
+    },
+    {
+      "id": "pack-027",
+      "name": "Hausschuhe",
+      "quantity": "1x",
+      "containerId": "checked-1",
+      "purpose": "wohnen",
+      "subType": "schuhe",
+      "packedOutbound": false,
+      "packedReturn": false
+    },
+    {
+      "id": "pack-028",
+      "name": "Kulturbeutel (Pflege & Kosmetik)",
+      "quantity": "1x",
+      "containerId": "checked-1",
+      "purpose": "kosmetik-medizin",
+      "subType": "pflege-medizin",
+      "note": "Auslaufsicher verpacken",
+      "packedOutbound": false,
+      "packedReturn": false
+    },
+    {
+      "id": "pack-029",
+      "name": "Kleine Reiseapotheke",
+      "quantity": "1x Set",
+      "containerId": "checked-1",
+      "purpose": "kosmetik-medizin",
+      "subType": "pflege-medizin",
+      "note": "Pflaster, Schmerzmittel, Nasenspray, Thermometer",
+      "packedOutbound": false,
+      "packedReturn": false
+    },
+    {
+      "id": "pack-030",
+      "name": "Bettwäsche & Matratzenschoner",
+      "quantity": "1x Set",
+      "containerId": "checked-2",
+      "purpose": "wohnen",
+      "subType": "ausruestung",
+      "note": "Bettgröße vorab im Mietvertrag prüfen",
+      "packedOutbound": false,
+      "packedReturn": false
+    },
+    {
+      "id": "pack-031",
+      "name": "Handtücher",
+      "quantity": "2x",
+      "containerId": "checked-2",
+      "purpose": "wohnen",
+      "subType": "ausruestung",
+      "packedOutbound": false,
+      "packedReturn": false
+    },
+    {
+      "id": "pack-032",
+      "name": "Hardshell- & Fleece-Jacke",
+      "quantity": "1x Set",
+      "containerId": "checked-2",
+      "purpose": "wandern",
+      "subType": "jacke",
+      "packedOutbound": false,
+      "packedReturn": false
+    },
+    {
+      "id": "pack-033",
+      "name": "Wanderhose & Wandersocken",
+      "quantity": "1x Set",
+      "containerId": "checked-2",
+      "purpose": "wandern",
+      "subType": "unterteil",
+      "packedOutbound": false,
+      "packedReturn": false
+    },
+    {
+      "id": "pack-034",
+      "name": "Sport- & Badesachen",
+      "quantity": "1x Set",
+      "containerId": "checked-2",
+      "purpose": "sport-sauna",
+      "subType": "unterteil",
+      "note": "Inkl. Vorhängeschloss fürs Gym",
+      "packedOutbound": false,
+      "packedReturn": false
+    },
+    {
+      "id": "pack-035",
+      "name": "Laufschuhe & Badelatschen",
+      "quantity": "2x",
+      "containerId": "checked-2",
+      "purpose": "sport-sauna",
+      "subType": "schuhe",
+      "packedOutbound": false,
+      "packedReturn": false
+    },
+    {
+      "id": "pack-036",
+      "name": "Kurze Hosen & Sommer-Shirts",
+      "quantity": "1x Set",
+      "containerId": "parents-later",
+      "purpose": "alltag",
+      "subType": "oberteil",
+      "note": "Für Frühjahr / Sommer-Trips",
+      "packedOutbound": false,
+      "packedReturn": false
+    }
+  ],
+  "shoppingItems": [
+    {
+      "id": "shop-001",
+      "name": "Bettdecke (140×200 cm)",
+      "phase": "A-sa-vormittag",
+      "store": "IKEA Furuset",
+      "note": "Norwegisches Standardmaß",
+      "bought": false
+    },
+    {
+      "id": "shop-002",
+      "name": "Kopfkissen (50×70 cm)",
+      "phase": "A-sa-vormittag",
+      "store": "IKEA Furuset",
+      "note": "Norwegisches Standardmaß",
+      "bought": false
+    },
+    {
+      "id": "shop-003",
+      "name": "Mülleimer fürs Zimmer",
+      "phase": "A-sa-vormittag",
+      "store": "IKEA Furuset",
+      "bought": false
+    },
+    {
+      "id": "shop-004",
+      "name": "Kleiderbügel (10er-Pack)",
+      "phase": "A-sa-vormittag",
+      "store": "IKEA Furuset",
+      "bought": false
+    },
+    {
+      "id": "shop-005",
+      "name": "Brotdose & Thermobecher",
+      "phase": "A-sa-vormittag",
+      "store": "IKEA Furuset",
+      "bought": false
+    },
+    {
+      "id": "shop-006",
+      "name": "Steckdosenleiste",
+      "phase": "A-sa-vormittag",
+      "store": "IKEA Furuset",
+      "bought": false
+    },
+    {
+      "id": "shop-007",
+      "name": "Duschgel & Zahnpasta (Normalgröße)",
+      "phase": "A-sa-vormittag",
+      "store": "Normal",
+      "bought": false
+    },
+    {
+      "id": "shop-008",
+      "name": "Handseife & Haushaltstücher",
+      "phase": "A-sa-vormittag",
+      "store": "Normal",
+      "bought": false
+    },
+    {
+      "id": "shop-009",
+      "name": "Wollwaschmittel",
+      "phase": "A-sa-vormittag",
+      "store": "Supermarkt",
+      "note": "Für Merino- & Stricksachen",
+      "bought": false
+    },
+    {
+      "id": "shop-010",
+      "name": "Allzweckreiniger & Müllbeutel",
+      "phase": "A-sa-vormittag",
+      "store": "Supermarkt",
+      "bought": false
+    },
+    {
+      "id": "shop-011",
+      "name": "Putzeimer & Wischmopp",
+      "phase": "B-sa-nachmittag",
+      "store": "Clas Ohlson / Rusta",
+      "note": "Erst in der WG prüfen",
+      "bought": false
+    },
+    {
+      "id": "shop-012",
+      "name": "Küchen-Basics (Teller, Schüssel, Messer)",
+      "phase": "B-sa-nachmittag",
+      "store": "Clas Ohlson / Rusta",
+      "note": "Erst WG-Küche prüfen",
+      "bought": false
+    },
+    {
+      "id": "shop-013",
+      "name": "Lebensmittel fürs Wochenende",
+      "phase": "B-sa-nachmittag",
+      "store": "Kiwi / Rema 1000",
+      "note": "Pflicht vor dem geschlossenen Sonntag",
+      "bought": false
+    },
+    {
+      "id": "shop-014",
+      "name": "Frühstücks-Basics & Kaffee/Tee",
+      "phase": "B-sa-nachmittag",
+      "store": "Kiwi / Rema 1000",
+      "bought": false
+    },
+    {
+      "id": "shop-015",
+      "name": "Schuh-Spikes (Brodder)",
+      "phase": "C-woche-1",
+      "store": "XXL / Clas Ohlson",
+      "note": "Wichtig bei glatten Gehwegen im Winter",
+      "bought": false
+    },
+    {
+      "id": "shop-016",
+      "name": "Sport-Supplements & Vitamin D",
+      "phase": "C-woche-1",
+      "store": "Online",
+      "bought": false
+    },
+    {
+      "id": "shop-017",
+      "name": "Sonnencreme",
+      "phase": "D-sommer",
+      "store": "Apotek 1",
+      "bought": false
+    },
+    {
+      "id": "shop-018",
+      "name": "Mückenspray",
+      "phase": "D-sommer",
+      "store": "Apotek 1",
+      "note": "Für Sommer-Wanderungen",
+      "bought": false
+    }
+  ],
+  "planTasks": [
+    {
+      "id": "task-001",
+      "stage": "vorab",
+      "timeWindow": "Bis 25.12.",
+      "title": "Schlüsselabholung im Wohnheim-Portal registrieren",
+      "note": "Mindestens 7 Tage vor Einzug anmelden",
+      "done": false
+    },
+    {
+      "id": "task-002",
+      "stage": "vorab",
+      "title": "ÖPNV- & Park-Apps einrichten",
+      "note": "z. B. Ruter, EasyPark und Reisezahlungsmittel prüfen",
+      "done": false
+    },
+    {
+      "id": "task-003",
+      "stage": "vorab",
+      "title": "Feiertags-Öffnungszeiten einplanen",
+      "note": "Silvester schließen Läden früh, Neujahr ist geschlossen",
+      "done": false
+    },
+    {
+      "id": "task-004",
+      "stage": "tag-1-einzug",
+      "timeWindow": "09:00–09:50",
+      "title": "Supermarkt & Drogerie-Stopp",
+      "note": "Waschmittel, Putzmittel, Papierwaren",
+      "done": false
+    },
+    {
+      "id": "task-005",
+      "stage": "tag-1-einzug",
+      "timeWindow": "10:00–11:15",
+      "title": "Haupt-Stopp IKEA Furuset",
+      "note": "Bettdecke, Kissen, Mülleimer, Bügel & Steckdosenleiste",
+      "done": false
+    },
+    {
+      "id": "task-006",
+      "stage": "tag-1-einzug",
+      "timeWindow": "12:00–12:30",
+      "title": "Schlüsselabholung beim Wohnheim",
+      "note": "Ausweis/Reisepass mitnehmen",
+      "done": false
+    },
+    {
+      "id": "task-007",
+      "stage": "tag-1-einzug",
+      "timeWindow": "12:30–15:00",
+      "title": "Zimmer einrichten, Mängel prüfen & Router testen",
+      "done": false
+    },
+    {
+      "id": "task-008",
+      "stage": "tag-1-einzug",
+      "timeWindow": "15:00–17:30",
+      "title": "Wochenend-Einkauf erledigen",
+      "note": "Sonntag sind reguläre Supermärkte geschlossen",
+      "done": false
+    },
+    {
+      "id": "task-009",
+      "stage": "tag-2-sonntag",
+      "title": "Arbeitsplatz aufbauen",
+      "done": false
+    },
+    {
+      "id": "task-010",
+      "stage": "tag-2-sonntag",
+      "title": "Einzugsprotokoll online einreichen",
+      "done": false
+    },
+    {
+      "id": "task-011",
+      "stage": "tag-2-sonntag",
+      "title": "Umgebung & Campus erkunden",
+      "note": "Haltestelle, Supermarkt, Uni & Fitnessstudio",
+      "done": false
+    },
+    {
+      "id": "task-012",
+      "stage": "woche-1",
+      "title": "Orientierungsprogramm & Studentenausweis",
+      "note": "Certificate of Arrival unterschreiben lassen",
+      "done": false
+    },
+    {
+      "id": "task-013",
+      "stage": "woche-1",
+      "title": "Aufenthalts-Registrierung (UDI) abschließen",
+      "done": false
+    },
+    {
+      "id": "task-014",
+      "stage": "woche-1",
+      "title": "Sportkarte aktivieren & Finanz-Check",
+      "done": false
+    }
+  ]
+}

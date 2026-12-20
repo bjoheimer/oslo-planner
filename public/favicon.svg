@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect width="512" height="512" rx="112" fill="#1D5D7A"/>
+  <rect x="64" y="64" width="384" height="384" rx="80" fill="none" stroke="#FFFFFF" stroke-opacity="0.16" stroke-width="8"/>
+  <!-- Minimalist Oslo Compass / North Star -->
+  <g transform="translate(256 244)">
+    <polygon points="0,-138 36,-36 138,0 36,36 0,138 -36,36 -138,0 -36,-36" fill="#FFFFFF" fill-opacity="0.22"/>
+    <polygon points="0,-116 26,-26 0,0 -26,-26" fill="#FFFFFF"/>
+    <polygon points="0,116 26,26 0,0 -26,26" fill="#CBE1EC"/>
+    <polygon points="116,0 26,-26 0,0 26,26" fill="#CBE1EC"/>
+    <polygon points="-116,0 -26,-26 0,0 -26,26" fill="#FFFFFF"/>
+    <circle cx="0" cy="0" r="16" fill="#1D5D7A"/>
+    <circle cx="0" cy="0" r="7" fill="#FFFFFF"/>
+  </g>
+  <!-- Crisp geometric horizon bar -->
+  <rect x="148" y="402" width="216" height="14" rx="7" fill="#FFFFFF" fill-opacity="0.88"/>
+</svg>
