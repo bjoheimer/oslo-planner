@@ -1,10 +1,14 @@
+import { useState } from 'react'
 import {
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Download,
   FileJson,
   FolderOpen,
   RotateCcw,
   Save,
+  Share,
   Upload,
 } from 'lucide-react'
 import { usePlan } from '../state/usePlan.ts'
@@ -24,6 +28,8 @@ export function FileStatusPanel({
   onActionComplete,
 }: FileStatusPanelProps) {
   const { state, hasFileSystemAccess, openFileWithFSA, saveFile, exportJsonCopy } = usePlan()
+  const [moreOpen, setMoreOpen] = useState(false)
+
   const displayName = state.fileName ?? 'Entwurf'
   const lastSavedText = state.lastSavedAt ? formatTimestampDe(state.lastSavedAt) : null
 
@@ -33,6 +39,7 @@ export function FileStatusPanel({
   }
 
   async function handleSaveAs() {
+    setMoreOpen(false)
     await saveFile({ forcePicker: true })
     onActionComplete?.()
   }
@@ -46,17 +53,20 @@ export function FileStatusPanel({
     onActionComplete?.()
   }
 
-  async function handleExport() {
-    await exportJsonCopy({ preferShare: !hasFileSystemAccess })
+  async function handleDownloadCopy() {
+    setMoreOpen(false)
+    await exportJsonCopy({ preferShare: false })
     onActionComplete?.()
   }
 
   function handleImportClick() {
+    setMoreOpen(false)
     onTriggerFileInput()
     onActionComplete?.()
   }
 
   function handleReload() {
+    setMoreOpen(false)
     onRequestReload()
     onActionComplete?.()
   }
@@ -110,9 +120,10 @@ export function FileStatusPanel({
         </p>
       )}
 
-      <div className={`mt-3 grid gap-2 ${compact ? 'grid-cols-1' : 'grid-cols-1'}`}>
+      <div className="mt-3 grid grid-cols-1 gap-2">
         <button
           type="button"
+          data-testid="file-primary-save-btn"
           onClick={() => void handleSave()}
           className={`flex w-full items-center justify-between gap-2 rounded-md px-3 text-sm font-medium text-white transition-colors ${
             compact ? 'min-h-[44px]' : 'min-h-[38px]'
@@ -123,10 +134,14 @@ export function FileStatusPanel({
           }`}
         >
           <span className="inline-flex items-center gap-2">
-            <Save className="h-4 w-4 shrink-0" aria-hidden="true" />
-            {hasFileSystemAccess ? 'Speichern' : 'Speichern / Exportieren'}
+            {hasFileSystemAccess ? (
+              <Save className="h-4 w-4 shrink-0" aria-hidden="true" />
+            ) : (
+              <Share className="h-4 w-4 shrink-0" aria-hidden="true" />
+            )}
+            {hasFileSystemAccess ? 'Speichern' : 'Plan sichern / teilen'}
           </span>
-          {!compact && (
+          {!compact && hasFileSystemAccess && (
             <kbd className="rounded bg-white/15 px-1.5 py-0.5 font-sans text-[11px] font-medium text-white/90">
               ⌘S
             </kbd>
@@ -136,6 +151,7 @@ export function FileStatusPanel({
         <div className="grid grid-cols-2 gap-1.5">
           <button
             type="button"
+            data-testid="file-open-btn"
             onClick={() => void handleOpen()}
             className={`inline-flex items-center justify-center gap-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 text-xs font-medium text-[var(--ink-primary)] transition-colors hover:bg-[var(--bg-subtle)] ${
               compact ? 'min-h-[44px]' : 'min-h-[34px]'
@@ -147,52 +163,74 @@ export function FileStatusPanel({
 
           <button
             type="button"
-            onClick={() => void handleExport()}
-            className={`inline-flex items-center justify-center gap-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 text-xs font-medium text-[var(--ink-primary)] transition-colors hover:bg-[var(--bg-subtle)] ${
+            data-testid="file-more-actions-btn"
+            aria-expanded={moreOpen}
+            onClick={() => setMoreOpen((prev) => !prev)}
+            className={`inline-flex items-center justify-center gap-1 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 text-xs font-medium text-[var(--ink-primary)] transition-colors hover:bg-[var(--bg-subtle)] ${
               compact ? 'min-h-[44px]' : 'min-h-[34px]'
             }`}
           >
-            <Download className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            Exportieren
+            Weitere
+            {moreOpen ? (
+              <ChevronUp className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            ) : (
+              <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            )}
           </button>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-1 pt-0.5">
-          {hasFileSystemAccess && (
-            <>
+        {moreOpen && (
+          <div className="flex flex-col divide-y divide-[var(--border-hairline)]/70 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)]/70">
+            {hasFileSystemAccess && (
               <button
                 type="button"
                 onClick={() => void handleSaveAs()}
-                className={`inline-flex items-center gap-1.5 rounded px-1.5 text-xs font-medium text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)] ${
-                  compact ? 'min-h-[44px]' : 'min-h-[28px]'
+                className={`flex items-center gap-2 px-3 text-left text-xs font-medium text-[var(--ink-primary)] transition-colors hover:bg-[var(--bg-subtle)] ${
+                  compact ? 'min-h-[44px]' : 'min-h-[34px]'
                 }`}
               >
-                <Save className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <Save className="h-3.5 w-3.5 shrink-0 text-[var(--ink-secondary)]" aria-hidden="true" />
                 Speichern unter…
               </button>
+            )}
+
+            <button
+              type="button"
+              data-testid="export-json-btn"
+              onClick={() => void handleDownloadCopy()}
+              className={`flex items-center gap-2 px-3 text-left text-xs font-medium text-[var(--ink-primary)] transition-colors hover:bg-[var(--bg-subtle)] ${
+                compact ? 'min-h-[44px]' : 'min-h-[34px]'
+              }`}
+            >
+              <Download className="h-3.5 w-3.5 shrink-0 text-[var(--ink-secondary)]" aria-hidden="true" />
+              {hasFileSystemAccess ? 'JSON-Kopie exportieren' : 'Als .json herunterladen'}
+            </button>
+
+            {hasFileSystemAccess && (
               <button
                 type="button"
                 onClick={handleImportClick}
-                className={`inline-flex items-center gap-1.5 rounded px-1.5 text-xs font-medium text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)] ${
-                  compact ? 'min-h-[44px]' : 'min-h-[28px]'
+                className={`flex items-center gap-2 px-3 text-left text-xs font-medium text-[var(--ink-primary)] transition-colors hover:bg-[var(--bg-subtle)] ${
+                  compact ? 'min-h-[44px]' : 'min-h-[34px]'
                 }`}
               >
-                <Upload className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <Upload className="h-3.5 w-3.5 shrink-0 text-[var(--ink-secondary)]" aria-hidden="true" />
                 JSON importieren
               </button>
-            </>
-          )}
-          <button
-            type="button"
-            onClick={handleReload}
-            className={`inline-flex items-center gap-1.5 rounded px-1.5 text-xs font-medium text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)] ${
-              compact ? 'min-h-[44px]' : 'min-h-[28px]'
-            }`}
-          >
-            <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            Vorlage neu laden
-          </button>
-        </div>
+            )}
+
+            <button
+              type="button"
+              onClick={handleReload}
+              className={`flex items-center gap-2 px-3 text-left text-xs font-medium text-[var(--ink-primary)] transition-colors hover:bg-[var(--bg-subtle)] ${
+                compact ? 'min-h-[44px]' : 'min-h-[34px]'
+              }`}
+            >
+              <RotateCcw className="h-3.5 w-3.5 shrink-0 text-[var(--ink-secondary)]" aria-hidden="true" />
+              Vorlage neu laden
+            </button>
+          </div>
+        )}
       </div>
     </section>
   )

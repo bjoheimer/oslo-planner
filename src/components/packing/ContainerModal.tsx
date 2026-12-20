@@ -8,6 +8,8 @@ export interface ContainerPayload {
   name: string
   category: ContainerCategory
   maxWeightKg?: number
+  tareWeightKg?: number
+  maxVolumeL?: number
   note?: string
 }
 
@@ -16,6 +18,20 @@ interface ContainerModalProps {
   container: Container | null
   onClose: () => void
   onSave: (payload: ContainerPayload, existingId: string | null) => void
+}
+
+function parseOptionalPositive(raw: string): number | undefined {
+  const trimmed = raw.trim()
+  if (trimmed === '') return undefined
+  const num = Number(trimmed.replace(',', '.'))
+  return Number.isFinite(num) && num > 0 ? num : undefined
+}
+
+function parseOptionalNonNegative(raw: string): number | undefined {
+  const trimmed = raw.trim()
+  if (trimmed === '') return undefined
+  const num = Number(trimmed.replace(',', '.'))
+  return Number.isFinite(num) && num >= 0 ? num : undefined
 }
 
 function ContainerModalForm({
@@ -27,6 +43,12 @@ function ContainerModalForm({
   const [category, setCategory] = useState<ContainerCategory>(container?.category ?? 'checked')
   const [maxWeight, setMaxWeight] = useState(
     container?.maxWeightKg !== undefined ? String(container.maxWeightKg) : '',
+  )
+  const [tareWeight, setTareWeight] = useState(
+    container?.tareWeightKg !== undefined ? String(container.tareWeightKg) : '',
+  )
+  const [maxVolume, setMaxVolume] = useState(
+    container?.maxVolumeL !== undefined ? String(container.maxVolumeL) : '',
   )
   const [note, setNote] = useState(container?.note ?? '')
 
@@ -46,14 +68,15 @@ function ContainerModalForm({
     const payload: ContainerPayload = {
       name: trimmedName,
       category,
-    }
-    const parsedWeight = Number(maxWeight.replace(',', '.'))
-    if (maxWeight.trim() !== '' && Number.isFinite(parsedWeight) && parsedWeight > 0) {
-      payload.maxWeightKg = parsedWeight
+      maxWeightKg: parseOptionalPositive(maxWeight),
+      tareWeightKg: parseOptionalNonNegative(tareWeight),
+      maxVolumeL: parseOptionalPositive(maxVolume),
     }
     const trimmedNote = note.trim()
     if (trimmedNote !== '') {
       payload.note = trimmedNote
+    } else if (container) {
+      payload.note = ''
     }
     onSave(payload, container ? container.id : null)
     onClose()
@@ -68,7 +91,7 @@ function ContainerModalForm({
         role="dialog"
         aria-modal="true"
         aria-labelledby="container-modal-title"
-        className="w-full max-w-md rounded-t-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-xl sm:rounded-xl sm:pb-5"
+        className="w-full max-h-[90svh] max-w-md overflow-y-auto rounded-t-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-xl sm:rounded-xl sm:pb-5"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-4 flex items-center justify-between gap-2">
@@ -109,7 +132,7 @@ function ContainerModalForm({
             />
           </div>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_132px]">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label
                 htmlFor="container-category"
@@ -146,7 +169,48 @@ function ContainerModalForm({
                 step="0.5"
                 value={maxWeight}
                 onChange={(e) => setMaxWeight(e.target.value)}
-                placeholder="23"
+                placeholder="z. B. 23"
+                className="min-h-[44px] w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 text-sm tabular-nums text-[var(--ink-primary)]"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label
+                htmlFor="container-tare"
+                className="mb-1 block text-xs font-medium text-[var(--ink-secondary)]"
+              >
+                Eigengewicht leer (kg)
+              </label>
+              <input
+                id="container-tare"
+                data-testid="container-modal-tare"
+                type="number"
+                min="0"
+                step="0.1"
+                value={tareWeight}
+                onChange={(e) => setTareWeight(e.target.value)}
+                placeholder="z. B. 3.8"
+                className="min-h-[44px] w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 text-sm tabular-nums text-[var(--ink-primary)]"
+              />
+            </div>
+            <div>
+              <label
+                htmlFor="container-volume"
+                className="mb-1 block text-xs font-medium text-[var(--ink-secondary)]"
+              >
+                Max. Volumen (L)
+              </label>
+              <input
+                id="container-volume"
+                data-testid="container-modal-volume"
+                type="number"
+                min="1"
+                step="1"
+                value={maxVolume}
+                onChange={(e) => setMaxVolume(e.target.value)}
+                placeholder="z. B. 75"
                 className="min-h-[44px] w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 text-sm tabular-nums text-[var(--ink-primary)]"
               />
             </div>

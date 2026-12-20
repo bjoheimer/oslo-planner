@@ -6,11 +6,13 @@ import {
   Compass,
   Eye,
   EyeOff,
+  FolderOpen,
   Lock,
   LockOpen,
   Luggage,
   ShoppingBag,
   WifiOff,
+  X,
 } from 'lucide-react'
 import { usePlan } from '../state/usePlan.ts'
 import { APP_PHASE_LABELS } from '../types.ts'
@@ -72,7 +74,15 @@ const PHASE_META: PhaseMeta[] = [
 ]
 
 export function AppShell() {
-  const { state, dispatch, importFileObject, reloadDefaultTemplate, showToast } = usePlan()
+  const {
+    state,
+    dispatch,
+    hasFileSystemAccess,
+    openFileWithFSA,
+    importFileObject,
+    reloadDefaultTemplate,
+    showToast,
+  } = usePlan()
   const plan = state.plan!
 
   // Flüchtiger lokaler UI-Zustand (nicht in PortablePlanFile gespeichert)
@@ -81,6 +91,7 @@ export function AppShell() {
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false)
   const [unlockModalOpen, setUnlockModalOpen] = useState(false)
   const [reloadModalOpen, setReloadModalOpen] = useState(false)
+  const [demoBannerDismissed, setDemoBannerDismissed] = useState(false)
   const [isOffline, setIsOffline] = useState(
     () => (typeof navigator !== 'undefined' ? !navigator.onLine : false),
   )
@@ -143,6 +154,16 @@ export function AppShell() {
   }
 
   const filePillLabel = state.fileName ?? 'Entwurf'
+  const showDemoBanner =
+    plan.planId === 'oslo-demo' && state.fileName === null && !demoBannerDismissed
+
+  function handleBannerOpen() {
+    if (hasFileSystemAccess) {
+      void openFileWithFSA()
+    } else {
+      triggerFileInput()
+    }
+  }
 
   return (
     <div className="min-h-[100svh] bg-[var(--bg-canvas)] text-[var(--ink-primary)]">
@@ -440,7 +461,40 @@ export function AppShell() {
         </header>
 
         {/* Hauptbereich */}
-        <main className="min-w-0 flex-1 px-3 pt-4 pb-[calc(5.25rem+env(safe-area-inset-bottom))] lg:px-6 lg:py-6">
+        <main className="min-w-0 flex-1 px-3 pt-4 pb-[calc(5.25rem+env(safe-area-inset-bottom))] lg:px-6 lg:py-5">
+          {showDemoBanner && (
+            <div
+              data-testid="demo-banner"
+              className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--accent-plan)]/25 bg-[var(--accent-plan-tint)]/75 px-3.5 py-2 text-xs text-[var(--ink-primary)]"
+            >
+              <span className="min-w-0 flex-1 leading-snug">
+                <strong>Demo-Vorlage aktiv</strong> – öffne deine eigene{' '}
+                <code className="rounded bg-white/70 px-1 py-0.5 font-mono text-[11px]">
+                  oslo-plan.json
+                </code>{' '}
+                oder passe den Plan direkt an.
+              </span>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={handleBannerOpen}
+                  className="inline-flex min-h-[32px] items-center gap-1 rounded-md border border-[var(--accent-plan)]/30 bg-[var(--bg-surface)] px-2.5 text-xs font-semibold text-[var(--accent-plan)] transition-colors hover:bg-white"
+                >
+                  <FolderOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                  Öffnen
+                </button>
+                <button
+                  type="button"
+                  data-testid="demo-banner-dismiss"
+                  aria-label="Demo-Hinweis schließen"
+                  onClick={() => setDemoBannerDismissed(true)}
+                  className="flex h-8 w-8 items-center justify-center rounded-md text-[var(--ink-secondary)] transition-colors hover:bg-white/70 hover:text-[var(--ink-primary)]"
+                >
+                  <X className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+          )}
           {activePhase === 'vorab' && <VorabView hideCompleted={hideCompleted} />}
           {activePhase === 'packen' && (
             <PackingView

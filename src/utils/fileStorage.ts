@@ -150,6 +150,20 @@ export function validatePortablePlanFile(input: unknown): PlanValidationResult {
         errors.push(`${prefix}.maxWeightKg muss eine positive Zahl sein.`)
         return
       }
+      if (
+        raw.tareWeightKg !== undefined &&
+        (typeof raw.tareWeightKg !== 'number' || !Number.isFinite(raw.tareWeightKg) || raw.tareWeightKg < 0)
+      ) {
+        errors.push(`${prefix}.tareWeightKg muss eine nicht-negative Zahl sein.`)
+        return
+      }
+      if (
+        raw.maxVolumeL !== undefined &&
+        (typeof raw.maxVolumeL !== 'number' || !Number.isFinite(raw.maxVolumeL) || raw.maxVolumeL <= 0)
+      ) {
+        errors.push(`${prefix}.maxVolumeL muss eine positive Zahl sein.`)
+        return
+      }
       if (raw.note !== undefined && typeof raw.note !== 'string') {
         errors.push(`${prefix}.note muss ein String sein.`)
         return
@@ -167,6 +181,8 @@ export function validatePortablePlanFile(input: unknown): PlanValidationResult {
         order: raw.order,
       }
       if (raw.maxWeightKg !== undefined) entry.maxWeightKg = raw.maxWeightKg
+      if (raw.tareWeightKg !== undefined) entry.tareWeightKg = raw.tareWeightKg
+      if (raw.maxVolumeL !== undefined) entry.maxVolumeL = raw.maxVolumeL
       if (raw.note !== undefined) entry.note = raw.note
       containers.push(entry)
     })
@@ -217,6 +233,24 @@ export function validatePortablePlanFile(input: unknown): PlanValidationResult {
         errors.push(`${prefix}.subType ist ungültig (${String(raw.subType)}).`)
         return
       }
+      if (
+        raw.estimatedWeightG !== undefined &&
+        (typeof raw.estimatedWeightG !== 'number' ||
+          !Number.isFinite(raw.estimatedWeightG) ||
+          raw.estimatedWeightG < 0)
+      ) {
+        errors.push(`${prefix}.estimatedWeightG muss eine nicht-negative Zahl sein.`)
+        return
+      }
+      if (
+        raw.estimatedVolumeL !== undefined &&
+        (typeof raw.estimatedVolumeL !== 'number' ||
+          !Number.isFinite(raw.estimatedVolumeL) ||
+          raw.estimatedVolumeL < 0)
+      ) {
+        errors.push(`${prefix}.estimatedVolumeL muss eine nicht-negative Zahl sein.`)
+        return
+      }
       if (raw.note !== undefined && typeof raw.note !== 'string') {
         errors.push(`${prefix}.note muss ein String sein.`)
         return
@@ -241,6 +275,8 @@ export function validatePortablePlanFile(input: unknown): PlanValidationResult {
         packedOutbound: raw.packedOutbound,
         packedReturn: raw.packedReturn,
       }
+      if (raw.estimatedWeightG !== undefined) entry.estimatedWeightG = raw.estimatedWeightG
+      if (raw.estimatedVolumeL !== undefined) entry.estimatedVolumeL = raw.estimatedVolumeL
       if (raw.note !== undefined) entry.note = raw.note
       packingItems.push(entry)
     })
@@ -395,6 +431,8 @@ export function sanitizePortablePlan(plan: PortablePlanFile): PortablePlanFile {
         order: c.order,
       }
       if (c.maxWeightKg !== undefined) entry.maxWeightKg = c.maxWeightKg
+      if (c.tareWeightKg !== undefined) entry.tareWeightKg = c.tareWeightKg
+      if (c.maxVolumeL !== undefined) entry.maxVolumeL = c.maxVolumeL
       if (c.note !== undefined && c.note !== '') entry.note = c.note
       return entry
     }),
@@ -409,6 +447,8 @@ export function sanitizePortablePlan(plan: PortablePlanFile): PortablePlanFile {
         packedOutbound: item.packedOutbound,
         packedReturn: item.packedReturn,
       }
+      if (item.estimatedWeightG !== undefined) entry.estimatedWeightG = item.estimatedWeightG
+      if (item.estimatedVolumeL !== undefined) entry.estimatedVolumeL = item.estimatedVolumeL
       if (item.note !== undefined && item.note !== '') entry.note = item.note
       return entry
     }),

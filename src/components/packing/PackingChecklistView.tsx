@@ -1,6 +1,13 @@
 import { Check, Pencil, RotateCcw, Trash2 } from 'lucide-react'
 import { ITEM_SUB_TYPE_LABELS, PACKING_PURPOSE_LABELS } from '../../types.ts'
 import type { Container, PackingItem, PackingMode } from '../../types.ts'
+import {
+  formatItemWeightDe,
+  formatKgDe,
+  formatLitersDe,
+  getContainerEstimate,
+  getItemEstimate,
+} from '../../utils/packingEstimates.ts'
 import { isItemPacked } from './packingFilters.ts'
 
 interface PackingChecklistViewProps {
@@ -73,6 +80,13 @@ export function PackingChecklistView({
           containerAllItems.length > 0
             ? Math.round((doneCount / containerAllItems.length) * 100)
             : 0
+        const est = getContainerEstimate(container, containerAllItems)
+        const weightColor =
+          est.weightStatus === 'over'
+            ? 'text-[var(--signal-danger)] font-semibold'
+            : est.weightStatus === 'warn'
+              ? 'text-[var(--signal-warn)] font-semibold'
+              : 'text-[var(--ink-secondary)]'
 
         return (
           <section
@@ -87,13 +101,25 @@ export function PackingChecklistView({
                   {doneCount} / {containerAllItems.length}
                 </span>
               </div>
-              {(container.note || container.maxWeightKg !== undefined) && (
-                <p className="mt-0.5 text-xs text-[var(--ink-secondary)]">
-                  {container.maxWeightKg !== undefined && `max. ${container.maxWeightKg} kg`}
-                  {container.maxWeightKg !== undefined && container.note ? ' · ' : ''}
-                  {container.note}
-                </p>
-              )}
+
+              <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
+                <span className={`tabular-nums ${weightColor}`}>
+                  ~{formatKgDe(est.totalWeightKg)}
+                  {container.maxWeightKg !== undefined ? ` / ${formatKgDe(container.maxWeightKg)}` : ''}{' '}
+                  kg
+                </span>
+                <span className="tabular-nums text-[var(--ink-secondary)]">
+                  · ~{formatLitersDe(est.totalVolumeL)}
+                  {container.maxVolumeL !== undefined
+                    ? ` / ${formatLitersDe(container.maxVolumeL)}`
+                    : ''}{' '}
+                  L
+                </span>
+                {container.note && (
+                  <span className="text-[var(--ink-secondary)]">· {container.note}</span>
+                )}
+              </div>
+
               <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[var(--bg-subtle)]">
                 <div
                   className={`h-full rounded-full transition-all ${
@@ -107,6 +133,7 @@ export function PackingChecklistView({
             <ul className="divide-y divide-[var(--border-hairline)]">
               {containerFilteredItems.map((item) => {
                 const packed = isItemPacked(item, packingMode)
+                const itemEst = getItemEstimate(item)
 
                 return (
                   <li
@@ -155,12 +182,18 @@ export function PackingChecklistView({
                           </span>
                         )}
 
-                        <span className="mt-1.5 flex flex-wrap gap-1.5">
+                        <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
                           <span className="rounded bg-[var(--bg-canvas)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--ink-secondary)]">
                             {ITEM_SUB_TYPE_LABELS[item.subType]}
                           </span>
                           <span className="rounded bg-[var(--bg-canvas)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--ink-secondary)]">
                             {PACKING_PURPOSE_LABELS[item.purpose]}
+                          </span>
+                          <span className="ml-auto tabular-nums text-[11px] text-[var(--ink-secondary)]">
+                            {itemEst.isWeightCustom ? '' : '~'}
+                            {formatItemWeightDe(itemEst.weightG)} ·{' '}
+                            {itemEst.isVolumeCustom ? '' : '~'}
+                            {formatLitersDe(itemEst.volumeL)} L
                           </span>
                         </span>
                       </span>

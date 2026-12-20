@@ -19,6 +19,8 @@ export interface Container {
   name: string
   category: ContainerCategory
   maxWeightKg?: number
+  tareWeightKg?: number
+  maxVolumeL?: number
   note?: string
   order: number
 }
@@ -80,6 +82,8 @@ export interface PackingItem {
   containerId: string
   purpose: PackingPurpose
   subType: ItemSubType
+  estimatedWeightG?: number
+  estimatedVolumeL?: number
   note?: string
   packedOutbound: boolean
   packedReturn: boolean

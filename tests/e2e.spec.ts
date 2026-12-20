@@ -17,8 +17,14 @@ test.describe('Desktop (1440×900)', () => {
     await page.goto('/', { waitUntil: 'networkidle' })
     await expect(page.getByTestId('packing-board')).toBeVisible()
 
-    // 6 Container-Spalten & kein Page-Overflow
+    // 6 Container-Spalten, Demo-Banner & kein Page-Overflow
+    await expect(page.getByTestId('demo-banner')).toBeVisible()
+    await page.getByTestId('demo-banner-dismiss').click()
+    await expect(page.getByTestId('demo-banner')).toHaveCount(0)
+
     await expect(page.locator('[data-testid^="board-column-"]')).toHaveCount(6)
+    await expect(page.getByTestId('container-estimate-checked-1')).toContainText('kg')
+    await expect(page.getByTestId('container-estimate-checked-1')).toContainText('/ 78 L')
     const noOverflow = await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth,
     )
@@ -162,33 +168,49 @@ test.describe('Desktop (1440×900)', () => {
     await page.goto('/', { waitUntil: 'networkidle' })
     await expect(page.getByTestId('packing-board')).toBeVisible()
 
-    // Test-Artikel anlegen & abhaken
+    // Test-Artikel mit benutzerdefiniertem Gewicht anlegen & abhaken
     await page.getByTestId('add-item-col-checked-1').click()
     await page.getByTestId('item-modal-name').fill('Export-Test-Item')
+    await page.getByTestId('item-modal-weight').fill('1500')
+    await page.getByTestId('item-modal-volume').fill('4.5')
     await page.getByTestId('item-modal-submit').click()
     const itemCard = page
       .getByTestId('board-column-checked-1')
       .locator('article', { hasText: 'Export-Test-Item' })
+    await expect(itemCard).toContainText('1,5 kg')
+    await expect(itemCard).toContainText('4,5 L')
     await itemCard.locator('button[aria-pressed]').click()
     await expect(page.locator('header.lg\\:flex')).toContainText('1 / 37 erledigt')
 
-    // JSON exportieren & Dateistruktur prüfen
+    // Koffer-Volumenlimit bearbeiten
+    await page.getByTestId('edit-container-col-checked-1').click()
+    await page.getByTestId('container-modal-volume').fill('85')
+    await page.getByTestId('container-modal-submit').click()
+    await expect(page.getByTestId('container-estimate-checked-1')).toContainText('/ 85 L')
+
+    // JSON exportieren über "Weitere"-Menü & Dateistruktur prüfen
+    await page.locator('aside').getByTestId('file-more-actions-btn').click()
     const [download] = await Promise.all([
       page.waitForEvent('download'),
-      page.locator('aside').getByRole('button', { name: 'Exportieren' }).click(),
+      page.getByTestId('export-json-btn').click(),
     ])
     const downloadPath = await download.path()
     expect(downloadPath).toBeTruthy()
     const rawJson = await fs.readFile(downloadPath!, 'utf8')
     expect(rawJson).toContain('\n  "schemaVersion": 1,')
     expect(rawJson).toContain('Export-Test-Item')
+    expect(rawJson).toContain('"estimatedWeightG": 1500')
+    expect(rawJson).toContain('"estimatedVolumeL": 4.5')
+    expect(rawJson).toContain('"maxVolumeL": 85')
     expect(rawJson).not.toContain('activePhase')
     expect(rawJson).not.toContain('hideCompleted')
 
-    // Vorlage neu laden -> Test-Artikel ist weg
+    // Vorlage neu laden über "Weitere"-Menü -> Test-Artikel ist weg
+    await page.locator('aside').getByTestId('file-more-actions-btn').click()
     await page.locator('aside').getByRole('button', { name: 'Vorlage neu laden' }).click()
     await expect(page.locator('header.lg\\:flex')).toContainText('0 / 36 erledigt')
     await expect(page.getByText('Export-Test-Item')).toHaveCount(0)
+    await expect(page.getByTestId('container-estimate-checked-1')).toContainText('/ 78 L')
 
     // Exportierte JSON-Datei wieder importieren
     await page.getByTestId('json-file-input').setInputFiles(downloadPath!)
@@ -198,6 +220,7 @@ test.describe('Desktop (1440×900)', () => {
     }
 
     await expect(page.locator('header.lg\\:flex')).toContainText('1 / 37 erledigt')
+    await expect(page.getByTestId('container-estimate-checked-1')).toContainText('/ 85 L')
     await expect(
       page.getByTestId('board-column-checked-1').locator('article', { hasText: 'Export-Test-Item' }),
     ).toBeVisible()
@@ -355,8 +378,11 @@ test.describe('Mobile (390×844)', () => {
     await page.locator('div.lg\\:hidden [data-testid="checklist-item-pack-001"] button').first().click()
     await expect(page.getByTestId('mobile-chip-all')).toContainText('1/36')
 
-    // Offline "Vorlage neu laden" lädt default-plan.json aus dem SW-Precache
+    // Offline "Vorlage neu laden" lädt default-plan.json aus dem SW-Precache (über "Weitere")
     await page.getByTestId('mobile-file-button').click()
+    // Kein doppelter direkter "Exportieren"-Button im Mobile-Sheet
+    await expect(page.getByRole('dialog').getByRole('button', { name: 'Exportieren', exact: true })).toHaveCount(0)
+    await page.getByRole('dialog').getByTestId('file-more-actions-btn').click()
     await page.getByRole('dialog').getByRole('button', { name: 'Vorlage neu laden' }).click()
     await page.getByRole('dialog').getByRole('button', { name: 'Vorlage laden' }).click()
     await expect(page.getByTestId('mobile-chip-all')).toContainText('0/36')

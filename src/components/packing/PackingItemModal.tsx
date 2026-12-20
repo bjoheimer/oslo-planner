@@ -8,6 +8,11 @@ import {
   PACKING_PURPOSES,
 } from '../../types.ts'
 import type { Container, ItemSubType, PackingItem, PackingPurpose } from '../../types.ts'
+import {
+  formatItemWeightDe,
+  formatLitersDe,
+  getDefaultItemEstimate,
+} from '../../utils/packingEstimates.ts'
 
 export interface PackingItemPayload {
   name: string
@@ -15,6 +20,8 @@ export interface PackingItemPayload {
   containerId: string
   purpose: PackingPurpose
   subType: ItemSubType
+  estimatedWeightG?: number
+  estimatedVolumeL?: number
   note?: string
 }
 
@@ -26,6 +33,13 @@ interface PackingItemModalProps {
   onClose: () => void
   onSave: (payload: PackingItemPayload, existingId: string | null) => void
   onDelete?: (id: string) => void
+}
+
+function parseOptionalNonNegative(raw: string): number | undefined {
+  const trimmed = raw.trim()
+  if (trimmed === '') return undefined
+  const num = Number(trimmed.replace(',', '.'))
+  return Number.isFinite(num) && num >= 0 ? num : undefined
 }
 
 function PackingItemModalForm({
@@ -47,6 +61,12 @@ function PackingItemModalForm({
   const [containerId, setContainerId] = useState(initialContainer)
   const [purpose, setPurpose] = useState<PackingPurpose>(item?.purpose ?? 'alltag')
   const [subType, setSubType] = useState<ItemSubType>(item?.subType ?? 'oberteil')
+  const [weightG, setWeightG] = useState(
+    item?.estimatedWeightG !== undefined ? String(item.estimatedWeightG) : '',
+  )
+  const [volumeL, setVolumeL] = useState(
+    item?.estimatedVolumeL !== undefined ? String(item.estimatedVolumeL) : '',
+  )
   const [note, setNote] = useState(item?.note ?? '')
 
   useEffect(() => {
@@ -58,6 +78,7 @@ function PackingItemModalForm({
   }, [onClose])
 
   const trimmedName = name.trim()
+  const defaultEst = getDefaultItemEstimate(subType, quantity || '1x')
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault()
@@ -68,10 +89,14 @@ function PackingItemModalForm({
       containerId,
       purpose,
       subType,
+      estimatedWeightG: parseOptionalNonNegative(weightG),
+      estimatedVolumeL: parseOptionalNonNegative(volumeL),
     }
     const trimmedNote = note.trim()
     if (trimmedNote !== '') {
       payload.note = trimmedNote
+    } else if (item) {
+      payload.note = ''
     }
     onSave(payload, item ? item.id : null)
     onClose()
@@ -210,6 +235,47 @@ function PackingItemModalForm({
                   </option>
                 ))}
               </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label
+                htmlFor="item-weight"
+                className="mb-1 block text-xs font-medium text-[var(--ink-secondary)]"
+              >
+                Gewicht gesamt (g)
+              </label>
+              <input
+                id="item-weight"
+                data-testid="item-modal-weight"
+                type="number"
+                min="0"
+                step="10"
+                value={weightG}
+                onChange={(e) => setWeightG(e.target.value)}
+                placeholder={`~${formatItemWeightDe(defaultEst.weightG)}`}
+                className="min-h-[44px] w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 text-sm tabular-nums text-[var(--ink-primary)]"
+              />
+            </div>
+            <div>
+              <label
+                htmlFor="item-volume"
+                className="mb-1 block text-xs font-medium text-[var(--ink-secondary)]"
+              >
+                Volumen gesamt (L)
+              </label>
+              <input
+                id="item-volume"
+                data-testid="item-modal-volume"
+                type="number"
+                min="0"
+                step="0.1"
+                value={volumeL}
+                onChange={(e) => setVolumeL(e.target.value)}
+                placeholder={`~${formatLitersDe(defaultEst.volumeL)} L`}
+                className="min-h-[44px] w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 text-sm tabular-nums text-[var(--ink-primary)]"
+              />
             </div>
           </div>
 

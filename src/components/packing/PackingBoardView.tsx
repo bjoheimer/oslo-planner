@@ -3,10 +3,12 @@ import type { DragEvent } from 'react'
 import {
   ArrowLeft,
   ArrowRight,
+  Box,
   Check,
   GripVertical,
   Pencil,
   Plus,
+  Scale,
   Trash2,
 } from 'lucide-react'
 import {
@@ -15,6 +17,14 @@ import {
   PACKING_PURPOSE_LABELS,
 } from '../../types.ts'
 import type { Container, PackingItem, PackingMode } from '../../types.ts'
+import {
+  formatItemWeightDe,
+  formatKgDe,
+  formatLitersDe,
+  getContainerEstimate,
+  getItemEstimate,
+} from '../../utils/packingEstimates.ts'
+import type { CapacityStatus } from '../../utils/packingEstimates.ts'
 import { isItemPacked } from './packingFilters.ts'
 
 interface PackingBoardViewProps {
@@ -32,6 +42,18 @@ interface PackingBoardViewProps {
   onEditContainer: (container: Container) => void
   onDeleteContainer: (container: Container) => void
   onReorderContainer: (id: string, direction: 'up' | 'down') => void
+}
+
+function statusBarColor(status: CapacityStatus): string {
+  if (status === 'over') return 'bg-[var(--signal-danger)]'
+  if (status === 'warn') return 'bg-[var(--signal-warn)]'
+  return 'bg-[var(--accent-plan)]'
+}
+
+function statusTextColor(status: CapacityStatus): string {
+  if (status === 'over') return 'text-[var(--signal-danger)]'
+  if (status === 'warn') return 'text-[var(--signal-warn)]'
+  return 'text-[var(--ink-primary)]'
 }
 
 export function PackingBoardView({
@@ -94,7 +116,7 @@ export function PackingBoardView({
   return (
     <div
       data-testid="packing-board"
-      className="flex items-start gap-3 overflow-x-auto pb-4"
+      className="flex items-start gap-3 overflow-x-auto pb-2"
     >
       {visibleContainers.map((container) => {
         const containerAllItems = allItems.filter((item) => item.containerId === container.id)
@@ -108,6 +130,7 @@ export function PackingBoardView({
           containerAllItems.length > 0
             ? Math.round((doneCount / containerAllItems.length) * 100)
             : 0
+        const est = getContainerEstimate(container, containerAllItems)
         const globalIndex = containers.findIndex((c) => c.id === container.id)
         const isDropTarget = dragOverContainerId === container.id
 
@@ -118,14 +141,14 @@ export function PackingBoardView({
             onDragOver={(e) => handleDragOver(e, container.id)}
             onDragLeave={(e) => handleDragLeave(e, container.id)}
             onDrop={(e) => handleDrop(e, container.id)}
-            className={`flex w-[316px] shrink-0 flex-col rounded-xl border transition-colors ${
+            className={`flex w-[312px] shrink-0 flex-col overflow-hidden rounded-xl border transition-colors lg:max-h-[calc(100vh-250px)] ${
               isDropTarget
                 ? 'border-[var(--accent-plan)] bg-[var(--accent-plan-tint)]/50 ring-2 ring-[var(--accent-plan)]'
                 : 'border-[var(--border-hairline)] bg-[var(--bg-subtle)]/55'
             }`}
           >
-            {/* Spalten-Header */}
-            <header className="rounded-t-xl border-b border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3">
+            {/* Sticky Spalten-Header */}
+            <header className="shrink-0 border-b border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <h3 className="truncate text-sm font-semibold text-[var(--ink-primary)]">
@@ -135,9 +158,12 @@ export function PackingBoardView({
                     <span className="rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 font-medium">
                       {CONTAINER_CATEGORY_LABELS[container.category]}
                     </span>
-                    {container.maxWeightKg !== undefined && (
-                      <span className="tabular-nums font-medium">
-                        max. {container.maxWeightKg} kg
+                    <span className="tabular-nums font-medium">
+                      {doneCount}/{containerAllItems.length} gepackt
+                    </span>
+                    {hasActiveFilter && containerFilteredItems.length !== containerAllItems.length && (
+                      <span className="tabular-nums font-medium text-[var(--accent-plan)]">
+                        · {containerFilteredItems.length} Treffer
                       </span>
                     )}
                   </div>
@@ -194,26 +220,90 @@ export function PackingBoardView({
                 </p>
               )}
 
-              <div className="mt-2.5 flex items-center justify-between gap-2 text-xs">
-                <span className="tabular-nums font-semibold text-[var(--ink-primary)]">
-                  {doneCount} / {containerAllItems.length} gepackt
-                </span>
-                {hasActiveFilter && containerFilteredItems.length !== containerAllItems.length && (
-                  <span className="tabular-nums text-[var(--accent-plan)]">
-                    {containerFilteredItems.length} Treffer
-                  </span>
-                )}
+              {/* Gewicht & Volumen */}
+              <div
+                data-testid={`container-estimate-${container.id}`}
+                className="mt-2.5 space-y-1.5 rounded-md bg-[var(--bg-canvas)]/80 px-2.5 py-2 text-[11px]"
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      className={`inline-flex items-center gap-1 tabular-nums font-semibold ${statusTextColor(est.weightStatus)}`}
+                    >
+                      <Scale className="h-3 w-3 shrink-0 opacity-75" aria-hidden="true" />
+                      ~{formatKgDe(est.totalWeightKg)}
+                      {container.maxWeightKg !== undefined ? ` / ${formatKgDe(container.maxWeightKg)}` : ''}{' '}
+                      kg
+                    </span>
+                    <span className="tabular-nums text-[var(--ink-secondary)]">
+                      {est.weightStatus === 'over' && (
+                        <strong className="mr-1 font-semibold text-[var(--signal-danger)]">
+                          Überlimit
+                        </strong>
+                      )}
+                      {est.tareWeightKg > 0 && `inkl. ${formatKgDe(est.tareWeightKg)} kg leer`}
+                    </span>
+                  </div>
+                  {est.weightPercent !== null && (
+                    <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-[var(--bg-subtle)]">
+                      <div
+                        className={`h-full rounded-full transition-all ${statusBarColor(est.weightStatus)}`}
+                        style={{ width: `${Math.min(100, est.weightPercent)}%` }}
+                      />
+                    </div>
+                  )}
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      className={`inline-flex items-center gap-1 tabular-nums font-medium ${
+                        container.maxVolumeL !== undefined
+                          ? statusTextColor(est.volumeStatus)
+                          : 'text-[var(--ink-secondary)]'
+                      }`}
+                    >
+                      <Box className="h-3 w-3 shrink-0 opacity-75" aria-hidden="true" />
+                      ~{formatLitersDe(est.totalVolumeL)}
+                      {container.maxVolumeL !== undefined
+                        ? ` / ${formatLitersDe(container.maxVolumeL)}`
+                        : ''}{' '}
+                      L
+                    </span>
+                    {est.volumePercent !== null && (
+                      <span
+                        className={`tabular-nums ${
+                          est.volumeStatus === 'over'
+                            ? 'font-semibold text-[var(--signal-danger)]'
+                            : 'text-[var(--ink-secondary)]'
+                        }`}
+                      >
+                        {est.volumePercent}%
+                      </span>
+                    )}
+                  </div>
+                  {est.volumePercent !== null && (
+                    <div className="mt-1 h-1 overflow-hidden rounded-full bg-[var(--bg-subtle)]">
+                      <div
+                        className={`h-full rounded-full transition-all ${statusBarColor(est.volumeStatus)}`}
+                        style={{ width: `${Math.min(100, est.volumePercent)}%` }}
+                      />
+                    </div>
+                  )}
+                </div>
               </div>
-              <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-[var(--bg-subtle)]">
+
+              {/* Packfortschritt */}
+              <div className="mt-2 h-1 overflow-hidden rounded-full bg-[var(--bg-subtle)]">
                 <div
-                  className="h-full rounded-full bg-[var(--accent-plan)] transition-all"
+                  className="h-full rounded-full bg-[var(--accent-lock)] transition-all"
                   style={{ width: `${pct}%` }}
                 />
               </div>
             </header>
 
-            {/* Items */}
-            <div className="flex flex-col gap-2 p-2.5">
+            {/* Vertikal scrollbare Item-Liste */}
+            <div className="flex flex-1 flex-col gap-1.5 overflow-y-auto p-2">
               {containerFilteredItems.length === 0 ? (
                 <div className="rounded-lg border border-dashed border-[var(--border-hairline)] bg-[var(--bg-surface)]/50 px-3 py-5 text-center text-xs text-[var(--ink-secondary)]">
                   {hasActiveFilter
@@ -224,6 +314,7 @@ export function PackingBoardView({
                 containerFilteredItems.map((item) => {
                   const packed = isItemPacked(item, packingMode)
                   const isDragging = draggedItemId === item.id
+                  const itemEst = getItemEstimate(item)
 
                   return (
                     <article
@@ -232,7 +323,7 @@ export function PackingBoardView({
                       data-testid={`packing-item-${item.id}`}
                       onDragStart={(e) => handleDragStart(e, item.id)}
                       onDragEnd={handleDragEnd}
-                      className={`rounded-lg border bg-[var(--bg-surface)] p-2.5 transition-opacity ${
+                      className={`group/card rounded-lg border bg-[var(--bg-surface)] p-2 transition-opacity ${
                         isDragging
                           ? 'border-[var(--accent-plan)] opacity-50'
                           : 'border-[var(--border-hairline)] hover:border-[var(--accent-plan)]/45'
@@ -240,7 +331,7 @@ export function PackingBoardView({
                     >
                       <div className="flex items-start gap-2">
                         <GripVertical
-                          className="mt-0.5 h-4 w-4 shrink-0 cursor-grab text-[var(--ink-secondary)]/55"
+                          className="mt-0.5 h-3.5 w-3.5 shrink-0 cursor-grab text-[var(--ink-secondary)]/45"
                           aria-hidden="true"
                         />
 
@@ -249,19 +340,19 @@ export function PackingBoardView({
                           onClick={() => onToggleItem(item.id)}
                           aria-pressed={packed}
                           aria-label={`${item.name} als ${packed ? 'offen' : 'gepackt'} markieren`}
-                          className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded border transition-colors ${
+                          className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors ${
                             packed
                               ? 'border-[var(--accent-lock)] bg-[var(--accent-lock)] text-white'
                               : 'border-[var(--ink-secondary)]/50 bg-[var(--bg-surface)] hover:border-[var(--accent-plan)]'
                           }`}
                         >
-                          {packed && <Check className="h-3.5 w-3.5 stroke-[2.5]" aria-hidden="true" />}
+                          {packed && <Check className="h-3 w-3 stroke-[2.75]" aria-hidden="true" />}
                         </button>
 
                         <div className="min-w-0 flex-1">
                           <div className="flex items-start justify-between gap-2">
                             <span
-                              className={`text-sm leading-snug font-medium ${
+                              className={`text-[13px] leading-snug font-medium ${
                                 packed
                                   ? 'text-[var(--ink-secondary)] line-through'
                                   : 'text-[var(--ink-primary)]'
@@ -269,35 +360,41 @@ export function PackingBoardView({
                             >
                               {item.name}
                             </span>
-                            <span className="shrink-0 tabular-nums rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--ink-secondary)]">
+                            <span className="shrink-0 tabular-nums rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--ink-secondary)]">
                               {item.quantity}
                             </span>
                           </div>
 
                           {item.note && (
-                            <p className="mt-1 text-xs leading-snug text-[var(--ink-secondary)]">
+                            <p className="mt-0.5 text-[11px] leading-snug text-[var(--ink-secondary)]">
                               {item.note}
                             </p>
                           )}
 
-                          <div className="mt-1.5 flex flex-wrap gap-1">
-                            <span className="rounded bg-[var(--accent-plan-tint)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--accent-plan)]">
+                          <div className="mt-1 flex flex-wrap items-center gap-1 text-[10px]">
+                            <span className="rounded bg-[var(--accent-plan-tint)] px-1.5 py-0.5 font-medium text-[var(--accent-plan)]">
                               {ITEM_SUB_TYPE_LABELS[item.subType]}
                             </span>
-                            <span className="rounded bg-[var(--bg-canvas)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--ink-secondary)]">
+                            <span className="rounded bg-[var(--bg-canvas)] px-1.5 py-0.5 font-medium text-[var(--ink-secondary)]">
                               {PACKING_PURPOSE_LABELS[item.purpose]}
+                            </span>
+                            <span className="ml-auto tabular-nums text-[var(--ink-secondary)]">
+                              {itemEst.isWeightCustom ? '' : '~'}
+                              {formatItemWeightDe(itemEst.weightG)} ·{' '}
+                              {itemEst.isVolumeCustom ? '' : '~'}
+                              {formatLitersDe(itemEst.volumeL)} L
                             </span>
                           </div>
                         </div>
                       </div>
 
-                      <div className="mt-2 flex items-center gap-1.5 border-t border-[var(--border-hairline)]/70 pt-2">
+                      <div className="mt-1.5 flex items-center gap-1 border-t border-[var(--border-hairline)]/60 pt-1.5 transition-opacity lg:opacity-65 lg:group-hover/card:opacity-100 lg:focus-within:opacity-100">
                         <select
                           aria-label={`Koffer wechseln für ${item.name}`}
                           data-testid={`quick-move-${item.id}`}
                           value={item.containerId}
                           onChange={(e) => onMoveItem(item.id, e.target.value)}
-                          className="min-h-[28px] min-w-0 flex-1 rounded border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-1.5 text-[11px] text-[var(--ink-primary)]"
+                          className="min-h-[26px] min-w-0 flex-1 rounded border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-1.5 text-[11px] text-[var(--ink-primary)]"
                         >
                           {containers.map((c) => (
                             <option key={c.id} value={c.id}>
@@ -311,30 +408,32 @@ export function PackingBoardView({
                           data-testid={`edit-item-${item.id}`}
                           onClick={() => onEditItem(item)}
                           aria-label={`${item.name} bearbeiten`}
-                          className="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-[var(--border-hairline)] text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)]"
+                          className="flex h-6 w-6 shrink-0 items-center justify-center rounded border border-[var(--border-hairline)] text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)]"
                         >
-                          <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                          <Pencil className="h-3 w-3" aria-hidden="true" />
                         </button>
                         <button
                           type="button"
                           data-testid={`delete-item-${item.id}`}
                           onClick={() => onDeleteItem(item.id)}
                           aria-label={`${item.name} löschen`}
-                          className="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-[var(--border-hairline)] text-[var(--signal-danger)] hover:bg-[var(--signal-danger-tint)]"
+                          className="flex h-6 w-6 shrink-0 items-center justify-center rounded border border-[var(--border-hairline)] text-[var(--signal-danger)] hover:bg-[var(--signal-danger-tint)]"
                         >
-                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          <Trash2 className="h-3 w-3" aria-hidden="true" />
                         </button>
                       </div>
                     </article>
                   )
                 })
               )}
+            </div>
 
+            <div className="shrink-0 border-t border-[var(--border-hairline)]/70 bg-[var(--bg-surface)]/80 p-2">
               <button
                 type="button"
                 data-testid={`add-item-col-${container.id}`}
                 onClick={() => onAddItemToContainer(container.id)}
-                className="mt-0.5 inline-flex min-h-[34px] w-full items-center justify-center gap-1.5 rounded-md border border-dashed border-[var(--border-hairline)] bg-transparent text-xs font-medium text-[var(--ink-secondary)] transition-colors hover:border-[var(--accent-plan)] hover:bg-[var(--bg-surface)] hover:text-[var(--accent-plan)]"
+                className="inline-flex min-h-[34px] w-full items-center justify-center gap-1.5 rounded-md border border-dashed border-[var(--border-hairline)] bg-transparent text-xs font-medium text-[var(--ink-secondary)] transition-colors hover:border-[var(--accent-plan)] hover:bg-[var(--bg-surface)] hover:text-[var(--accent-plan)]"
               >
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                 Artikel hinzufügen

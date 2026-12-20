@@ -236,6 +236,12 @@ export function planReducer(state: PlanState, action: PlanAction): PlanState {
       if (action.container.maxWeightKg !== undefined) {
         newContainer.maxWeightKg = action.container.maxWeightKg
       }
+      if (action.container.tareWeightKg !== undefined) {
+        newContainer.tareWeightKg = action.container.tareWeightKg
+      }
+      if (action.container.maxVolumeL !== undefined) {
+        newContainer.maxVolumeL = action.container.maxVolumeL
+      }
       if (action.container.note !== undefined && action.container.note.trim() !== '') {
         newContainer.note = action.container.note.trim()
       }
@@ -258,6 +264,12 @@ export function planReducer(state: PlanState, action: PlanAction): PlanState {
         }
         if (action.patch.maxWeightKg === undefined && 'maxWeightKg' in action.patch) {
           delete next.maxWeightKg
+        }
+        if (action.patch.tareWeightKg === undefined && 'tareWeightKg' in action.patch) {
+          delete next.tareWeightKg
+        }
+        if (action.patch.maxVolumeL === undefined && 'maxVolumeL' in action.patch) {
+          delete next.maxVolumeL
         }
         if (action.patch.note !== undefined && action.patch.note.trim() === '') {
           delete next.note
@@ -348,6 +360,12 @@ export function planReducer(state: PlanState, action: PlanAction): PlanState {
         packedOutbound: false,
         packedReturn: false,
       }
+      if (action.item.estimatedWeightG !== undefined) {
+        newItem.estimatedWeightG = action.item.estimatedWeightG
+      }
+      if (action.item.estimatedVolumeL !== undefined) {
+        newItem.estimatedVolumeL = action.item.estimatedVolumeL
+      }
       if (action.item.note !== undefined && action.item.note.trim() !== '') {
         newItem.note = action.item.note.trim()
       }
@@ -370,6 +388,12 @@ export function planReducer(state: PlanState, action: PlanAction): PlanState {
         const next: PackingItem = { ...item, ...action.patch }
         if (action.patch.name !== undefined) next.name = action.patch.name.trim()
         if (action.patch.quantity !== undefined) next.quantity = action.patch.quantity.trim() || '1x'
+        if (action.patch.estimatedWeightG === undefined && 'estimatedWeightG' in action.patch) {
+          delete next.estimatedWeightG
+        }
+        if (action.patch.estimatedVolumeL === undefined && 'estimatedVolumeL' in action.patch) {
+          delete next.estimatedVolumeL
+        }
         if (action.patch.note !== undefined && action.patch.note.trim() === '') {
           delete next.note
         } else if (action.patch.note !== undefined) {

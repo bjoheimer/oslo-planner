@@ -17,6 +17,8 @@
       "id": "carry-on-1",
       "name": "Handgepäck 1: Technik-Rucksack",
       "category": "carry-on",
+      "tareWeightKg": 1.0,
+      "maxVolumeL": 26,
       "note": "Uni, Dokumente & Wertsachen",
       "order": 1
     },
@@ -24,6 +26,8 @@
       "id": "carry-on-2",
       "name": "Handgepäck 2: Kabinentrolley",
       "category": "carry-on",
+      "tareWeightKg": 2.5,
+      "maxVolumeL": 36,
       "note": "Reise-Kosmetik (max. 100 ml) & Ersatzsachen",
       "order": 2
     },
@@ -32,6 +36,8 @@
       "name": "Aufgabekoffer 1",
       "category": "checked",
       "maxWeightKg": 23,
+      "tareWeightKg": 3.8,
+      "maxVolumeL": 78,
       "note": "Alltagskleidung, Schuhe & Pflege",
       "order": 3
     },
@@ -40,6 +46,8 @@
       "name": "Aufgabekoffer 2",
       "category": "checked",
       "maxWeightKg": 23,
+      "tareWeightKg": 3.8,
+      "maxVolumeL": 78,
       "note": "Wohnen, Outdoor & Sport",
       "order": 4
     },
