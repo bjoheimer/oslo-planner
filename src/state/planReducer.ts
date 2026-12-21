@@ -131,7 +131,8 @@ export type PlanAction =
   | { type: 'TOGGLE_PLAN_TASK'; id: string }
   | { type: 'ADD_PLAN_TASK'; task: Omit<PlanTask, 'id' | 'done'> & { id?: string } }
   | { type: 'UPDATE_PLAN_TASK'; id: string; patch: Partial<Omit<PlanTask, 'id'>> }
-  | { type: 'MOVE_PLAN_TASK'; id: string; targetStageId: string }
+  | { type: 'REORDER_PLAN_TASK'; id: string; direction: 'up' | 'down' }
+  | { type: 'MOVE_PLAN_TASK'; id: string; targetStageId: string; targetTaskId?: string }
   | { type: 'DELETE_PLAN_TASK'; id: string }
   | { type: 'RESTORE_PLAN_TASK'; task: PlanTask; index: number }
 
@@ -878,6 +879,19 @@ export function planReducer(state: PlanState, action: PlanAction): PlanState {
       if (action.task.linkedStore !== undefined && action.task.linkedStore.trim() !== '') {
         newTask.linkedStore = action.task.linkedStore.trim()
       }
+      if (
+        action.task.lat !== undefined &&
+        action.task.lng !== undefined &&
+        Number.isFinite(action.task.lat) &&
+        Number.isFinite(action.task.lng) &&
+        action.task.lat >= -90 &&
+        action.task.lat <= 90 &&
+        action.task.lng >= -180 &&
+        action.task.lng <= 180
+      ) {
+        newTask.lat = action.task.lat
+        newTask.lng = action.task.lng
+      }
       if (action.task.note !== undefined && action.task.note.trim() !== '') {
         newTask.note = action.task.note.trim()
       }
@@ -909,6 +923,24 @@ export function planReducer(state: PlanState, action: PlanAction): PlanState {
             delete next.linkedStore
           }
         }
+        if ('lat' in action.patch || 'lng' in action.patch) {
+          if (
+            next.lat !== undefined &&
+            next.lng !== undefined &&
+            Number.isFinite(next.lat) &&
+            Number.isFinite(next.lng) &&
+            next.lat >= -90 &&
+            next.lat <= 90 &&
+            next.lng >= -180 &&
+            next.lng <= 180
+          ) {
+            next.lat = Number(next.lat)
+            next.lng = Number(next.lng)
+          } else {
+            delete next.lat
+            delete next.lng
+          }
+        }
         if (action.patch.note !== undefined && action.patch.note.trim() === '') {
           delete next.note
         } else if (action.patch.note !== undefined) {
@@ -919,18 +951,67 @@ export function planReducer(state: PlanState, action: PlanAction): PlanState {
       return touchPlan(state, { ...state.plan, planTasks })
     }
 
+    case 'REORDER_PLAN_TASK': {
+      if (!state.plan || state.plan.isPackingLocked) return state
+      const target = state.plan.planTasks.find((t) => t.id === action.id)
+      if (!target) return state
+      const stageIndices: number[] = []
+      state.plan.planTasks.forEach((task, idx) => {
+        if (task.stage === target.stage) stageIndices.push(idx)
+      })
+      const pos = stageIndices.findIndex((idx) => state.plan!.planTasks[idx].id === action.id)
+      if (pos === -1) return state
+      const nextPos = action.direction === 'up' ? pos - 1 : pos + 1
+      if (nextPos < 0 || nextPos >= stageIndices.length) return state
+      const next = state.plan.planTasks.slice()
+      const idxA = stageIndices[pos]
+      const idxB = stageIndices[nextPos]
+      const tmp = next[idxA]
+      next[idxA] = next[idxB]
+      next[idxB] = tmp
+      return touchPlan(state, { ...state.plan, planTasks: next })
+    }
+
     case 'MOVE_PLAN_TASK': {
       if (!state.plan || state.plan.isPackingLocked) return state
       if (action.targetStageId !== 'vorab') {
         const stages = getSortedTripStages(state.plan)
         if (!stages.some((s) => s.id === action.targetStageId)) return state
       }
-      const existing = state.plan.planTasks.find((t) => t.id === action.id)
-      if (!existing || existing.stage === action.targetStageId) return state
+      const fromIndex = state.plan.planTasks.findIndex((t) => t.id === action.id)
+      if (fromIndex === -1) return state
+      const existing = state.plan.planTasks[fromIndex]
 
-      const planTasks = state.plan.planTasks.map((task) =>
-        task.id === action.id ? { ...task, stage: action.targetStageId } : task,
-      )
+      if (existing.stage === action.targetStageId) {
+        if (!action.targetTaskId || action.targetTaskId === action.id) return state
+        const targetIndex = state.plan.planTasks.findIndex(
+          (t) => t.id === action.targetTaskId && t.stage === action.targetStageId,
+        )
+        if (targetIndex === -1) return state
+        const next = state.plan.planTasks.slice()
+        const [moved] = next.splice(fromIndex, 1)
+        const insertBase = next.findIndex((t) => t.id === action.targetTaskId)
+        if (insertBase === -1) return state
+        const insertIndex = fromIndex < targetIndex ? insertBase + 1 : insertBase
+        next.splice(insertIndex, 0, moved)
+        return touchPlan(state, { ...state.plan, planTasks: next })
+      }
+
+      const next = state.plan.planTasks.slice()
+      const [removed] = next.splice(fromIndex, 1)
+      const movedTask: PlanTask = { ...removed, stage: action.targetStageId }
+      if (action.targetTaskId) {
+        const insertIndex = next.findIndex(
+          (t) => t.id === action.targetTaskId && t.stage === action.targetStageId,
+        )
+        if (insertIndex !== -1) {
+          next.splice(insertIndex, 0, movedTask)
+        } else {
+          next.push(movedTask)
+        }
+      } else {
+        next.push(movedTask)
+      }
 
       // Verknüpfte Einkaufsartikel des Stopps automatisch mit in die Zieletappe umziehen
       let shoppingItems = state.plan.shoppingItems
@@ -943,7 +1024,7 @@ export function planReducer(state: PlanState, action: PlanAction): PlanState {
         )
       }
 
-      return touchPlan(state, { ...state.plan, planTasks, shoppingItems })
+      return touchPlan(state, { ...state.plan, planTasks: next, shoppingItems })
     }
 
     case 'DELETE_PLAN_TASK': {

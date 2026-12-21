@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
-import { Store, Trash2, X } from 'lucide-react'
+import { MapPin, Store, Trash2, X } from 'lucide-react'
 import type { PlanStage, PlanTask } from '../../types.ts'
 
 export interface PlanTaskPatch {
@@ -8,6 +8,8 @@ export interface PlanTaskPatch {
   stage: PlanStage
   timeWindow?: string
   linkedStore?: string
+  lat?: number
+  lng?: number
   note?: string
 }
 
@@ -25,10 +27,18 @@ interface PlanTaskModalProps {
   defaultStage?: string
   defaultLinkedStore?: string
   defaultTitle?: string
+  defaultTimeWindow?: string
   onClose: () => void
   onSave: (id: string, patch: PlanTaskPatch) => void
   onCreate?: (task: PlanTaskPatch) => void
   onDelete?: (id: string) => void
+}
+
+function parseCoordinateInput(raw: string): number | null {
+  const trimmed = raw.trim().replace(',', '.')
+  if (trimmed === '') return null
+  const num = Number(trimmed)
+  return Number.isFinite(num) ? num : Number.NaN
 }
 
 function PlanTaskModalForm({
@@ -39,6 +49,7 @@ function PlanTaskModalForm({
   defaultStage,
   defaultLinkedStore,
   defaultTitle,
+  defaultTimeWindow,
   onClose,
   onSave,
   onCreate,
@@ -49,8 +60,10 @@ function PlanTaskModalForm({
   const [stage, setStage] = useState<PlanStage>(
     task?.stage ?? defaultStage ?? stageOptions[0]?.id ?? 'vorab',
   )
-  const [timeWindow, setTimeWindow] = useState(task?.timeWindow ?? '')
+  const [timeWindow, setTimeWindow] = useState(task?.timeWindow ?? defaultTimeWindow ?? '')
   const [linkedStore, setLinkedStore] = useState(task?.linkedStore ?? defaultLinkedStore ?? '')
+  const [latInput, setLatInput] = useState(task?.lat !== undefined ? String(task.lat) : '')
+  const [lngInput, setLngInput] = useState(task?.lng !== undefined ? String(task.lng) : '')
   const [note, setNote] = useState(task?.note ?? '')
 
   useEffect(() => {
@@ -65,9 +78,17 @@ function PlanTaskModalForm({
   const trimmedStore = linkedStore.trim()
   const effectiveTitle = trimmedTitle || (trimmedStore ? `Stopp: ${trimmedStore}` : '')
 
+  const parsedLat = parseCoordinateInput(latInput)
+  const parsedLng = parseCoordinateInput(lngInput)
+  const coordsError =
+    !isVorabOnly &&
+    ((parsedLat === null) !== (parsedLng === null) ||
+      (parsedLat !== null && (Number.isNaN(parsedLat) || parsedLat < -90 || parsedLat > 90)) ||
+      (parsedLng !== null && (Number.isNaN(parsedLng) || parsedLng < -180 || parsedLng > 180)))
+
   function handleSubmit(event: FormEvent) {
     event.preventDefault()
-    if (!effectiveTitle) return
+    if (!effectiveTitle || coordsError) return
     const patch: PlanTaskPatch = {
       title: effectiveTitle,
       stage,
@@ -76,6 +97,8 @@ function PlanTaskModalForm({
     }
     if (!isVorabOnly) {
       patch.linkedStore = trimmedStore
+      patch.lat = parsedLat !== null && !Number.isNaN(parsedLat) ? parsedLat : undefined
+      patch.lng = parsedLng !== null && !Number.isNaN(parsedLng) ? parsedLng : undefined
     }
     if (mode === 'edit' && task) {
       onSave(task.id, patch)
@@ -245,6 +268,68 @@ function PlanTaskModalForm({
             />
           </div>
 
+          {!isVorabOnly && (
+            <details
+              open={task?.lat !== undefined && task?.lng !== undefined}
+              className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)]/70 px-3 py-2"
+            >
+              <summary className="flex cursor-pointer list-none items-center gap-1.5 py-1 text-xs font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]">
+                <MapPin className="h-3.5 w-3.5 text-[var(--accent-plan)]" aria-hidden="true" />
+                Standort-Koordinaten (optional für Karte & Route)
+              </summary>
+              <div className="mt-2.5 space-y-2 pb-1">
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label
+                      htmlFor="task-edit-lat"
+                      className="mb-1 block text-[11px] font-medium text-[var(--ink-secondary)]"
+                    >
+                      Breitengrad (Lat)
+                    </label>
+                    <input
+                      id="task-edit-lat"
+                      data-testid="task-modal-lat"
+                      type="text"
+                      inputMode="decimal"
+                      value={latInput}
+                      onChange={(e) => setLatInput(e.target.value)}
+                      placeholder="z. B. 59.9537"
+                      className="min-h-[40px] w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 text-sm tabular-nums text-[var(--ink-primary)]"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="task-edit-lng"
+                      className="mb-1 block text-[11px] font-medium text-[var(--ink-secondary)]"
+                    >
+                      Längengrad (Lng)
+                    </label>
+                    <input
+                      id="task-edit-lng"
+                      data-testid="task-modal-lng"
+                      type="text"
+                      inputMode="decimal"
+                      value={lngInput}
+                      onChange={(e) => setLngInput(e.target.value)}
+                      placeholder="z. B. 10.7289"
+                      className="min-h-[40px] w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 text-sm tabular-nums text-[var(--ink-primary)]"
+                    />
+                  </div>
+                </div>
+                <p className="text-[11px] leading-snug text-[var(--ink-secondary)]">
+                  Optional: erscheint dann automatisch in Route &amp; Karte. Bei verknüpftem Laden
+                  werden sonst die Laden-Koordinaten genutzt.
+                </p>
+                {coordsError && (
+                  <p className="text-[11px] font-semibold text-[var(--signal-danger)]">
+                    Bitte beide Koordinaten gültig angeben (Lat −90 bis 90, Lng −180 bis 180) oder
+                    beide Felder leer lassen.
+                  </p>
+                )}
+              </div>
+            </details>
+          )}
+
           <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
             {mode === 'edit' && task && onDelete ? (
               <button
@@ -274,7 +359,7 @@ function PlanTaskModalForm({
               <button
                 type="submit"
                 data-testid="task-modal-submit"
-                disabled={!effectiveTitle}
+                disabled={!effectiveTitle || coordsError}
                 className="min-h-[44px] rounded-md bg-[var(--accent-plan)] px-4 text-sm font-medium text-white transition-colors hover:bg-[var(--accent-plan-hover)] disabled:opacity-50"
               >
                 {mode === 'create' ? 'Anlegen' : 'Speichern'}
@@ -294,7 +379,7 @@ export function PlanTaskModal(props: PlanTaskModalProps) {
   const key =
     mode === 'edit'
       ? props.task!.id
-      : `create-${props.defaultStage ?? ''}-${props.defaultLinkedStore ?? ''}`
+      : `create-${props.defaultStage ?? ''}-${props.defaultLinkedStore ?? ''}-${props.defaultTitle ?? ''}-${props.defaultTimeWindow ?? ''}`
   return (
     <PlanTaskModalForm
       key={key}
@@ -305,6 +390,7 @@ export function PlanTaskModal(props: PlanTaskModalProps) {
       defaultStage={props.defaultStage}
       defaultLinkedStore={props.defaultLinkedStore}
       defaultTitle={props.defaultTitle}
+      defaultTimeWindow={props.defaultTimeWindow}
       onClose={props.onClose}
       onSave={props.onSave}
       onCreate={props.onCreate}

@@ -79,6 +79,8 @@ export function TripPlanView({ hideCompleted }: TripPlanViewProps) {
     task: PlanTask | null
     defaultStage?: string
     defaultLinkedStore?: string
+    defaultTitle?: string
+    defaultTimeWindow?: string
   }>({ open: false, mode: 'create', task: null })
 
   const [editingItem, setEditingItem] = useState<ShoppingItem | null>(null)
@@ -210,11 +212,17 @@ export function TripPlanView({ hideCompleted }: TripPlanViewProps) {
     })
   }
 
-  function handleMoveTask(id: string, targetStageId: string) {
+  function handleMoveTask(id: string, targetStageId: string, targetTaskId?: string) {
     const task = plan.planTasks.find((t) => t.id === id)
-    if (!task || task.stage === targetStageId) return
+    if (!task) return
+    if (task.stage === targetStageId) {
+      if (targetTaskId && targetTaskId !== id) {
+        dispatch({ type: 'MOVE_PLAN_TASK', id, targetStageId, targetTaskId })
+      }
+      return
+    }
     const target = stages.find((s) => s.id === targetStageId)
-    dispatch({ type: 'MOVE_PLAN_TASK', id, targetStageId })
+    dispatch({ type: 'MOVE_PLAN_TASK', id, targetStageId, targetTaskId })
     if (target) {
       showToast(`„${task.title}“ nach ${target.shortLabel} verschoben.`, 'info')
     }
@@ -561,9 +569,23 @@ export function TripPlanView({ hideCompleted }: TripPlanViewProps) {
                 onToggleTask={(id) => dispatch({ type: 'TOGGLE_PLAN_TASK', id })}
                 onOpenStop={(task) => setActiveStopTaskId(task.id)}
                 onMoveTask={handleMoveTask}
+                onReorderTask={(id, direction) =>
+                  dispatch({ type: 'REORDER_PLAN_TASK', id, direction })
+                }
                 onEditTask={(task) => setTaskModalState({ open: true, mode: 'edit', task })}
                 onDeleteTask={handleDeleteTask}
                 onQuickAddTask={handleQuickAddTask}
+                onOpenAddTask={(stageId, prefill) =>
+                  setTaskModalState({
+                    open: true,
+                    mode: 'create',
+                    task: null,
+                    defaultStage: stageId,
+                    defaultLinkedStore: '',
+                    defaultTitle: prefill?.title,
+                    defaultTimeWindow: prefill?.timeWindow,
+                  })
+                }
                 onOpenAddStop={(stageId) =>
                   setTaskModalState({
                     open: true,
@@ -597,9 +619,23 @@ export function TripPlanView({ hideCompleted }: TripPlanViewProps) {
               hideCompleted={hideCompleted}
               isLocked={isLocked}
               onToggleTask={(id) => dispatch({ type: 'TOGGLE_PLAN_TASK', id })}
+              onReorderTask={(id, direction) =>
+                dispatch({ type: 'REORDER_PLAN_TASK', id, direction })
+              }
               onOpenStop={(task) => setActiveStopTaskId(task.id)}
               onEditTask={(task) => setTaskModalState({ open: true, mode: 'edit', task })}
               onQuickAddTask={handleQuickAddTask}
+              onOpenAddTask={(stageId, prefill) =>
+                setTaskModalState({
+                  open: true,
+                  mode: 'create',
+                  task: null,
+                  defaultStage: stageId,
+                  defaultLinkedStore: '',
+                  defaultTitle: prefill?.title,
+                  defaultTimeWindow: prefill?.timeWindow,
+                })
+              }
               onOpenAddStop={(stageId) =>
                 setTaskModalState({
                   open: true,
@@ -688,6 +724,8 @@ export function TripPlanView({ hideCompleted }: TripPlanViewProps) {
             existingStores={allKnownStores}
             defaultStage={taskModalState.defaultStage ?? effectiveStageId}
             defaultLinkedStore={taskModalState.defaultLinkedStore}
+            defaultTitle={taskModalState.defaultTitle}
+            defaultTimeWindow={taskModalState.defaultTimeWindow}
             onClose={() => setTaskModalState((prev) => ({ ...prev, open: false }))}
             onSave={handleSaveTask}
             onCreate={handleCreateTask}

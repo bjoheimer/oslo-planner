@@ -1,12 +1,15 @@
 import { useState } from 'react'
 import type { DragEvent, FormEvent } from 'react'
 import {
+  ArrowDown,
   ArrowLeft,
   ArrowRight,
+  ArrowUp,
   Check,
   ChevronRight,
   Clock,
   GripVertical,
+  MapPin,
   Pencil,
   Plus,
   Store,
@@ -30,10 +33,12 @@ interface TripBoardViewProps {
   hideCompleted: boolean
   onToggleTask: (id: string) => void
   onOpenStop: (task: PlanTask) => void
-  onMoveTask: (id: string, targetStageId: string) => void
+  onMoveTask: (id: string, targetStageId: string, targetTaskId?: string) => void
+  onReorderTask: (id: string, direction: 'up' | 'down') => void
   onEditTask: (task: PlanTask) => void
   onDeleteTask: (id: string) => void
   onQuickAddTask: (stageId: string, title: string, timeWindow: string) => void
+  onOpenAddTask: (stageId: string, prefill?: { title?: string; timeWindow?: string }) => void
   onOpenAddStop: (stageId: string) => void
   onEditStage: (stage: TripStage) => void
   onDeleteStage: (stage: TripStage) => void
@@ -50,9 +55,11 @@ export function TripBoardView({
   onToggleTask,
   onOpenStop,
   onMoveTask,
+  onReorderTask,
   onEditTask,
   onDeleteTask,
   onQuickAddTask,
+  onOpenAddTask,
   onOpenAddStop,
   onEditStage,
   onDeleteStage,
@@ -61,6 +68,7 @@ export function TripBoardView({
 }: TripBoardViewProps) {
   const [draggingId, setDraggingId] = useState<string | null>(null)
   const [dropTargetStageId, setDropTargetStageId] = useState<string | null>(null)
+  const [dropTargetTaskId, setDropTargetTaskId] = useState<string | null>(null)
   const [draftByStage, setDraftByStage] = useState<
     Record<string, { timeWindow: string; title: string }>
   >({})
@@ -74,6 +82,7 @@ export function TripBoardView({
   function handleDragEnd() {
     setDraggingId(null)
     setDropTargetStageId(null)
+    setDropTargetTaskId(null)
   }
 
   function handleColumnDragOver(event: DragEvent<HTMLElement>, stageId: string) {
@@ -89,6 +98,7 @@ export function TripBoardView({
       if (dropTargetStageId === stageId) {
         setDropTargetStageId(null)
       }
+      setDropTargetTaskId(null)
     }
   }
 
@@ -97,8 +107,29 @@ export function TripBoardView({
     const taskId = event.dataTransfer.getData('text/plain') || draggingId
     setDraggingId(null)
     setDropTargetStageId(null)
+    setDropTargetTaskId(null)
     if (!taskId) return
     onMoveTask(taskId, targetStageId)
+  }
+
+  function handleCardDragOver(event: DragEvent<HTMLElement>, stageId: string, taskId: string) {
+    event.preventDefault()
+    event.stopPropagation()
+    event.dataTransfer.dropEffect = 'move'
+    if (dropTargetStageId !== stageId) setDropTargetStageId(stageId)
+    const nextTarget = draggingId === taskId ? null : taskId
+    if (dropTargetTaskId !== nextTarget) setDropTargetTaskId(nextTarget)
+  }
+
+  function handleCardDrop(event: DragEvent<HTMLElement>, targetStageId: string, targetTaskId: string) {
+    event.preventDefault()
+    event.stopPropagation()
+    const taskId = event.dataTransfer.getData('text/plain') || draggingId
+    setDraggingId(null)
+    setDropTargetStageId(null)
+    setDropTargetTaskId(null)
+    if (!taskId || taskId === targetTaskId) return
+    onMoveTask(taskId, targetStageId, targetTaskId)
   }
 
   function handleQuickAddSubmit(event: FormEvent, stageId: string) {
@@ -232,7 +263,10 @@ export function TripBoardView({
               ) : (
                 visibleTasks.map((task) => {
                   const isDragging = draggingId === task.id
+                  const isCardDropTarget = dropTargetTaskId === task.id && draggingId !== task.id
+                  const stageTaskIdx = allStageTasks.findIndex((t) => t.id === task.id)
                   const isStoreStop = Boolean(task.linkedStore)
+                  const hasCustomCoords = task.lat !== undefined && task.lng !== undefined
                   const linkedItems = getLinkedShoppingItems(task, shoppingItems)
                   const linkedDone = linkedItems.filter((i) => i.bought).length
                   const effectivelyDone = isTaskEffectivelyDone(task, shoppingItems)
@@ -251,14 +285,18 @@ export function TripBoardView({
                       draggable
                       onDragStart={(e) => handleDragStart(e, task.id)}
                       onDragEnd={handleDragEnd}
+                      onDragOver={(e) => handleCardDragOver(e, stage.id, task.id)}
+                      onDrop={(e) => handleCardDrop(e, stage.id, task.id)}
                       className={`group/card rounded-lg border p-2.5 shadow-xs transition-all ${
                         isDragging ? 'opacity-45 ring-2 ring-[var(--accent-plan)]' : ''
                       } ${
-                        effectivelyDone
-                          ? 'border-[var(--border-hairline)] bg-[var(--bg-canvas)]/75'
-                          : isStoreStop
-                            ? 'border-[var(--accent-plan)]/30 bg-[var(--bg-surface)]'
-                            : 'border-[var(--border-hairline)] bg-[var(--bg-surface)]'
+                        isCardDropTarget
+                          ? 'border-[var(--accent-plan)] ring-2 ring-[var(--accent-plan)]'
+                          : effectivelyDone
+                            ? 'border-[var(--border-hairline)] bg-[var(--bg-canvas)]/75'
+                            : isStoreStop
+                              ? 'border-[var(--accent-plan)]/30 bg-[var(--bg-surface)]'
+                              : 'border-[var(--border-hairline)] bg-[var(--bg-surface)]'
                       }`}
                     >
                       <div className="flex items-start gap-2">
@@ -363,11 +401,24 @@ export function TripBoardView({
                             </button>
 
                             <div className="min-w-0 flex-1">
-                              {task.timeWindow && (
-                                <span className="mb-1 inline-flex items-center gap-1 rounded bg-[var(--accent-plan-tint)] px-1.5 py-0.5 tabular-nums text-[11px] font-semibold text-[var(--accent-plan)]">
-                                  <Clock className="h-3 w-3 shrink-0" aria-hidden="true" />
-                                  {task.timeWindow}
-                                </span>
+                              {(task.timeWindow || hasCustomCoords) && (
+                                <div className="mb-1 flex flex-wrap items-center gap-1">
+                                  {task.timeWindow && (
+                                    <span className="inline-flex items-center gap-1 rounded bg-[var(--accent-plan-tint)] px-1.5 py-0.5 tabular-nums text-[11px] font-semibold text-[var(--accent-plan)]">
+                                      <Clock className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                      {task.timeWindow}
+                                    </span>
+                                  )}
+                                  {hasCustomCoords && (
+                                    <span
+                                      title={`${task.lat!.toFixed(4)}, ${task.lng!.toFixed(4)}`}
+                                      className="inline-flex items-center gap-0.5 rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--ink-secondary)]"
+                                    >
+                                      <MapPin className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                      Ort
+                                    </span>
+                                  )}
+                                </div>
                               )}
                               <p
                                 className={`text-sm leading-snug font-semibold ${
@@ -389,7 +440,30 @@ export function TripBoardView({
                       </div>
 
                       {/* Ruhige Aktionszeile */}
-                      <div className="mt-2 flex items-center justify-between gap-1.5 border-t border-[var(--border-hairline)]/60 pt-2 transition-opacity lg:opacity-65 lg:group-hover/card:opacity-100 lg:focus-within:opacity-100">
+                      <div className="mt-2 flex items-center justify-between gap-1 border-t border-[var(--border-hairline)]/60 pt-2 transition-opacity lg:opacity-65 lg:group-hover/card:opacity-100 lg:focus-within:opacity-100">
+                        <div className="flex shrink-0 items-center gap-0.5">
+                          <button
+                            type="button"
+                            data-testid={`move-task-up-${task.id}`}
+                            disabled={stageTaskIdx <= 0}
+                            onClick={() => onReorderTask(task.id, 'up')}
+                            aria-label={`${task.title} nach oben`}
+                            className="flex h-7 w-7 items-center justify-center rounded text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)] disabled:opacity-30"
+                          >
+                            <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            data-testid={`move-task-down-${task.id}`}
+                            disabled={stageTaskIdx === -1 || stageTaskIdx >= allStageTasks.length - 1}
+                            onClick={() => onReorderTask(task.id, 'down')}
+                            aria-label={`${task.title} nach unten`}
+                            className="flex h-7 w-7 items-center justify-center rounded text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)] disabled:opacity-30"
+                          >
+                            <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
+
                         <select
                           aria-label={`${task.title} in andere Etappe verschieben`}
                           data-testid={`quick-move-task-${task.id}`}
@@ -478,6 +552,25 @@ export function TripBoardView({
                   aria-label={`Neuer Schritt für ${stage.shortLabel}`}
                   className="h-8 min-w-0 flex-1 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-2.5 text-xs text-[var(--ink-primary)] placeholder:text-[var(--ink-secondary)]"
                 />
+                <button
+                  type="button"
+                  data-testid={`board-add-task-details-${stage.id}`}
+                  onClick={() => {
+                    onOpenAddTask(stage.id, {
+                      title: draft.title.trim(),
+                      timeWindow: draft.timeWindow.trim(),
+                    })
+                    setDraftByStage((prev) => ({
+                      ...prev,
+                      [stage.id]: { timeWindow: '', title: '' },
+                    }))
+                  }}
+                  title="Mit Koordinaten / Details anlegen"
+                  aria-label="Aufgabe mit Koordinaten oder Details anlegen"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--accent-plan)]"
+                >
+                  <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
                 <button
                   type="submit"
                   disabled={!draft.title.trim()}

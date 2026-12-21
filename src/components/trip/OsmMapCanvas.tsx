@@ -69,23 +69,37 @@ export function OsmMapCanvas({ start, end, stops, onSelectStop }: OsmMapCanvasPr
       stops.forEach((stop, index) => {
         const pt: [number, number] = [stop.lat, stop.lng]
         points.push(pt)
+        const isStore = stop.isStoreStop !== false
         const marker = L.marker(pt, {
-          icon: makeBadgeIcon(String(index + 1), '#1d5d7a'),
+          icon: makeBadgeIcon(String(index + 1), isStore ? '#1d5d7a' : '#4e6170'),
         }).addTo(map)
 
-        const addressHtml = stop.address
-          ? `<div style="color:#4e6170;font-size:11px;margin-top:2px;">${escapeHtml(stop.address)}</div>`
-          : ''
-        marker.bindPopup(
-          `<div style="font-family:inherit;min-width:150px;">
-            <strong style="font-size:13px;color:#14212b;">${index + 1}. ${escapeHtml(stop.storeName)}</strong>
-            ${addressHtml}
-            <div style="font-size:11px;color:#1d5d7a;font-weight:600;margin-top:4px;">${stop.itemCount.done}/${stop.itemCount.total} Artikel</div>
-          </div>`,
-        )
-        marker.on('click', () => {
-          onSelectRef.current?.(stop.taskId)
-        })
+        if (isStore) {
+          const addressHtml = stop.address
+            ? `<div style="color:#4e6170;font-size:11px;margin-top:2px;">${escapeHtml(stop.address)}</div>`
+            : ''
+          marker.bindPopup(
+            `<div style="font-family:inherit;min-width:150px;">
+              <strong style="font-size:13px;color:#14212b;">${index + 1}. ${escapeHtml(stop.storeName)}</strong>
+              ${addressHtml}
+              <div style="font-size:11px;color:#1d5d7a;font-weight:600;margin-top:4px;">${stop.itemCount.done}/${stop.itemCount.total} Artikel</div>
+            </div>`,
+          )
+          marker.on('click', () => {
+            onSelectRef.current?.(stop.taskId)
+          })
+        } else {
+          const timeHtml = stop.timeWindow
+            ? `<div style="color:#4e6170;font-size:11px;margin-top:2px;">${escapeHtml(stop.timeWindow)}</div>`
+            : ''
+          marker.bindPopup(
+            `<div style="font-family:inherit;min-width:150px;">
+              <strong style="font-size:13px;color:#14212b;">${index + 1}. ${escapeHtml(stop.title)}</strong>
+              ${timeHtml}
+              <div style="font-size:11px;color:#4e6170;font-weight:600;margin-top:4px;">Aufgabe</div>
+            </div>`,
+          )
+        }
       })
 
       if (end) {

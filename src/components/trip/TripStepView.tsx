@@ -1,10 +1,13 @@
 import { useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import {
+  ArrowDown,
+  ArrowUp,
   Check,
   ChevronRight,
   Clock,
   Info,
+  MapPin,
   Pencil,
   Plus,
   Store,
@@ -29,9 +32,11 @@ interface TripStepViewProps {
   hideCompleted: boolean
   isLocked: boolean
   onToggleTask: (id: string) => void
+  onReorderTask: (id: string, direction: 'up' | 'down') => void
   onOpenStop: (task: PlanTask) => void
   onEditTask: (task: PlanTask) => void
   onQuickAddTask: (stageId: string, title: string, timeWindow: string) => void
+  onOpenAddTask: (stageId: string, prefill?: { title?: string; timeWindow?: string }) => void
   onOpenAddStop: (stageId: string) => void
 }
 
@@ -45,9 +50,11 @@ export function TripStepView({
   hideCompleted,
   isLocked,
   onToggleTask,
+  onReorderTask,
   onOpenStop,
   onEditTask,
   onQuickAddTask,
+  onOpenAddTask,
   onOpenAddStop,
 }: TripStepViewProps) {
   const [quickTime, setQuickTime] = useState('')
@@ -201,14 +208,32 @@ export function TripStepView({
               Hinzufügen
             </button>
           </div>
-          <button
-            type="button"
-            onClick={() => onOpenAddStop(activeStage.id)}
-            className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-md border border-[var(--accent-plan)]/35 bg-[var(--accent-plan-tint)]/65 px-3 text-xs font-semibold text-[var(--accent-plan)] transition-colors hover:bg-[var(--accent-plan-tint)]"
-          >
-            <Store className="h-4 w-4 shrink-0" aria-hidden="true" />
-            Laden-Stopp für {activeStage.shortLabel} einplanen
-          </button>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              data-testid={`step-add-task-details-${activeStage.id}`}
+              onClick={() => {
+                onOpenAddTask(activeStage.id, {
+                  title: quickTitle.trim(),
+                  timeWindow: quickTime.trim(),
+                })
+                setQuickTitle('')
+                setQuickTime('')
+              }}
+              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-2.5 text-xs font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
+            >
+              <MapPin className="h-4 w-4 shrink-0 text-[var(--accent-plan)]" aria-hidden="true" />
+              Aufgabe mit Ort
+            </button>
+            <button
+              type="button"
+              onClick={() => onOpenAddStop(activeStage.id)}
+              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-md border border-[var(--accent-plan)]/35 bg-[var(--accent-plan-tint)]/65 px-2.5 text-xs font-semibold text-[var(--accent-plan)] transition-colors hover:bg-[var(--accent-plan-tint)]"
+            >
+              <Store className="h-4 w-4 shrink-0" aria-hidden="true" />
+              Laden-Stopp
+            </button>
+          </div>
         </form>
       )}
 
@@ -227,7 +252,9 @@ export function TripStepView({
           className="divide-y divide-[var(--border-hairline)] overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)]"
         >
           {visibleTasks.map((task) => {
+            const stageTaskIdx = allStageTasks.findIndex((t) => t.id === task.id)
             const isStoreStop = Boolean(task.linkedStore)
+            const hasCustomCoords = task.lat !== undefined && task.lng !== undefined
             const linkedItems = getLinkedShoppingItems(task, shoppingItems)
             const linkedDone = linkedItems.filter((i) => i.bought).length
             const effectivelyDone = isTaskEffectivelyDone(task, shoppingItems)
@@ -371,6 +398,15 @@ export function TripStepView({
                             {task.timeWindow}
                           </span>
                         )}
+                        {hasCustomCoords && (
+                          <span
+                            title={`${task.lat!.toFixed(4)}, ${task.lng!.toFixed(4)}`}
+                            className="inline-flex items-center gap-0.5 rounded bg-[var(--bg-subtle)] px-2 py-0.5 text-[11px] font-medium text-[var(--ink-secondary)]"
+                          >
+                            <MapPin className="h-3 w-3 shrink-0" aria-hidden="true" />
+                            Ort
+                          </span>
+                        )}
                       </span>
                       <span
                         className={`block text-sm leading-snug font-semibold ${
@@ -391,15 +427,37 @@ export function TripStepView({
                 )}
 
                 {!isLocked && (
-                  <button
-                    type="button"
-                    data-testid={`edit-task-${task.id}`}
-                    onClick={() => onEditTask(task)}
-                    aria-label={`${task.title} bearbeiten`}
-                    className="mr-2 flex h-11 w-11 shrink-0 self-center items-center justify-center rounded-md text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)]"
-                  >
-                    <Pencil className="h-4 w-4" aria-hidden="true" />
-                  </button>
+                  <div className="mr-1.5 flex shrink-0 items-center self-center">
+                    <button
+                      type="button"
+                      data-testid={`move-task-up-${task.id}`}
+                      disabled={stageTaskIdx <= 0}
+                      onClick={() => onReorderTask(task.id, 'up')}
+                      aria-label={`${task.title} nach oben`}
+                      className="flex h-10 w-8 items-center justify-center rounded-md text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)] disabled:opacity-30"
+                    >
+                      <ArrowUp className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      data-testid={`move-task-down-${task.id}`}
+                      disabled={stageTaskIdx === -1 || stageTaskIdx >= allStageTasks.length - 1}
+                      onClick={() => onReorderTask(task.id, 'down')}
+                      aria-label={`${task.title} nach unten`}
+                      className="flex h-10 w-8 items-center justify-center rounded-md text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)] disabled:opacity-30"
+                    >
+                      <ArrowDown className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      data-testid={`edit-task-${task.id}`}
+                      onClick={() => onEditTask(task)}
+                      aria-label={`${task.title} bearbeiten`}
+                      className="flex h-10 w-9 items-center justify-center rounded-md text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)]"
+                    >
+                      <Pencil className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  </div>
                 )}
               </li>
             )

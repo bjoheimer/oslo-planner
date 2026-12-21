@@ -215,6 +215,8 @@ export interface PlanTask {
   timeWindow?: string
   title: string
   linkedStore?: string
+  lat?: number
+  lng?: number
   note?: string
   done: boolean
 }

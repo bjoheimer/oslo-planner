@@ -38,6 +38,8 @@ export interface RouteStopInput {
   title: string
   lat: number
   lng: number
+  isStoreStop?: boolean
+  timeWindow?: string
   address?: string
   estimatedDurationMin?: number
   itemCount: { done: number; total: number }

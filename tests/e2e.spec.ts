@@ -271,6 +271,50 @@ test.describe('Desktop (1440×900)', () => {
     await expect(sheet).toHaveCount(0)
     await expect(page.getByTestId('trip-card-task-005')).toContainText('6/6 Artikel')
 
+    // Reihenfolge innerhalb einer Etappe ändern (Buttons + Same-Column Drag & Drop)
+    const tag1Col = page.getByTestId('trip-board-col-tag-1-einzug')
+    const getTag1CardIds = () =>
+      tag1Col
+        .locator('article[data-testid^="trip-card-"]')
+        .evaluateAll((els) => els.map((el) => el.getAttribute('data-testid')))
+
+    const initialIds = await getTag1CardIds()
+    expect(initialIds.indexOf('trip-card-task-004')).toBeLessThan(
+      initialIds.indexOf('trip-card-task-005'),
+    )
+    await tag1Col.getByTestId('move-task-down-task-004').click()
+    const afterDownIds = await getTag1CardIds()
+    expect(afterDownIds.indexOf('trip-card-task-005')).toBeLessThan(
+      afterDownIds.indexOf('trip-card-task-004'),
+    )
+    await tag1Col.getByTestId('move-task-up-task-004').click()
+    const afterUpIds = await getTag1CardIds()
+    expect(afterUpIds.indexOf('trip-card-task-004')).toBeLessThan(
+      afterUpIds.indexOf('trip-card-task-005'),
+    )
+
+    await tag1Col
+      .getByTestId('trip-card-task-004')
+      .dragTo(tag1Col.getByTestId('trip-card-task-005'))
+    const afterDragIds = await getTag1CardIds()
+    expect(afterDragIds.indexOf('trip-card-task-005')).toBeLessThan(
+      afterDragIds.indexOf('trip-card-task-004'),
+    )
+    await tag1Col.getByTestId('move-task-up-task-004').click()
+    const restoredIds = await getTag1CardIds()
+    expect(restoredIds.indexOf('trip-card-task-004')).toBeLessThan(
+      restoredIds.indexOf('trip-card-task-005'),
+    )
+
+    // Aufgabe mit Koordinaten anlegen & später in Route & Karte prüfen
+    await page.getByTestId('board-add-task-details-tag-1-einzug').click()
+    await page.getByTestId('task-modal-title').fill('Schlüsselübergabe Test')
+    await page.locator('details summary', { hasText: 'Standort-Koordinaten' }).click()
+    await page.getByTestId('task-modal-lat').fill('59.9537')
+    await page.getByTestId('task-modal-lng').fill('10.7289')
+    await page.getByTestId('task-modal-submit').click()
+    await expect(tag1Col).toContainText('Schlüsselübergabe Test')
+
     // Quick-Move + Drag & Drop einer normalen Aufgabe zwischen Etappen
     await page.getByTestId('quick-move-task-task-009').selectOption('tag-1-einzug')
     await expect(
@@ -350,6 +394,7 @@ test.describe('Desktop (1440×900)', () => {
     const routeModal = page.getByTestId('trip-route-modal')
     await expect(routeModal).toBeVisible()
     await expect(routeModal.getByTestId('route-stop-list')).toContainText('IKEA Furuset')
+    await expect(routeModal.getByTestId('route-stop-list')).toContainText('Schlüsselübergabe Test')
     await expect(routeModal).toContainText('km')
     await expect(routeModal.getByTestId('osm-privacy-gate')).toBeVisible()
     expect(externalRequests).toEqual([])
@@ -374,12 +419,13 @@ test.describe('Desktop (1440×900)', () => {
     await routeModal.getByRole('button', { name: 'Schließen' }).first().click()
     await expect(routeModal).toHaveCount(0)
 
-    // Fixierter Modus: lineare Schritt-Ansicht ohne CRUD-Controls
+    // Fixierter Modus: lineare Schritt-Ansicht ohne CRUD- oder Umsortier-Controls
     await page.getByTestId('desktop-lock-toggle').click()
     await expect(page.getByTestId('trip-board')).toHaveCount(0)
     await expect(page.getByTestId('trip-step-view')).toBeVisible()
     await expect(page.getByTestId('manage-trip-stages-btn')).toHaveCount(0)
     await expect(page.getByTestId('manage-stores-btn')).toHaveCount(0)
+    await expect(page.locator('[data-testid^="move-task-up-"], [data-testid^="move-task-down-"]')).toHaveCount(0)
 
     // Route & Karte im fixierten Modus ist read-only (kein Übernehmen / keine Start-Auswahl)
     await page.getByTestId('open-route-map-btn').click()
@@ -471,6 +517,9 @@ test.describe('Mobile (390×844)', () => {
       )
       expect(ok, `Horizontaler Overflow in Phase ${label}`).toBe(true)
     }
+    await expect(
+      page.locator('[data-testid^="move-task-up-"], [data-testid^="move-task-down-"]'),
+    ).toHaveCount(0)
     expect(errors).toEqual([])
   })
 
@@ -480,6 +529,31 @@ test.describe('Mobile (390×844)', () => {
     await page.goto('/', { waitUntil: 'networkidle' })
     await page.locator('nav[aria-label="Phasen-Navigation"] button', { hasText: 'Fahrplan' }).click()
     await expect(page.getByTestId('trip-step-view')).toBeVisible()
+
+    // Mobile: Reihenfolge innerhalb der Etappe ändern (Buttons) & kein Overflow
+    const mobileStepList = page.getByTestId('trip-step-view').getByTestId('trip-step-list')
+    const getMobileIds = () =>
+      mobileStepList
+        .locator('li[data-testid^="trip-step-"]')
+        .evaluateAll((els) => els.map((el) => el.getAttribute('data-testid')))
+    const mobileInitialIds = await getMobileIds()
+    expect(mobileInitialIds.indexOf('trip-step-task-004')).toBeLessThan(
+      mobileInitialIds.indexOf('trip-step-task-005'),
+    )
+    await mobileStepList.getByTestId('move-task-down-task-004').click()
+    const mobileAfterDown = await getMobileIds()
+    expect(mobileAfterDown.indexOf('trip-step-task-005')).toBeLessThan(
+      mobileAfterDown.indexOf('trip-step-task-004'),
+    )
+    await mobileStepList.getByTestId('move-task-up-task-004').click()
+    const mobileRestored = await getMobileIds()
+    expect(mobileRestored.indexOf('trip-step-task-004')).toBeLessThan(
+      mobileRestored.indexOf('trip-step-task-005'),
+    )
+    const mobileReorderNoOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    )
+    expect(mobileReorderNoOverflow, 'Horizontaler Overflow in TripStepView mit Umsortier-Buttons').toBe(true)
 
     // Tipp auf IKEA Furuset Stopp öffnet fokussiertes Laden-Sheet
     await page.getByTestId('trip-step-task-005').getByTestId('open-stop-task-005').click()

@@ -95,28 +95,36 @@ function TripRouteModalContent({
     }
     const withCoords: RouteStopInput[] = []
     const missing: string[] = []
-    const stageTasks = tasks.filter(
-      (t) => t.stage === activeStage.id && t.linkedStore && t.linkedStore.trim() !== '',
-    )
+    const stageTasks = tasks.filter((t) => t.stage === activeStage.id)
     for (const task of stageTasks) {
-      const storeName = task.linkedStore!
-      const storeMeta = findStoreByName(stores, storeName)
-      const linked = getLinkedShoppingItems(task, shoppingItems)
-      if (storeMeta?.lat !== undefined && storeMeta?.lng !== undefined) {
+      const isStoreStop = Boolean(task.linkedStore && task.linkedStore.trim() !== '')
+      const storeName = isStoreStop ? task.linkedStore!.trim() : ''
+      const storeMeta = isStoreStop ? findStoreByName(stores, storeName) : undefined
+      const hasTaskCoords = task.lat !== undefined && task.lng !== undefined
+      const hasStoreCoords = storeMeta?.lat !== undefined && storeMeta?.lng !== undefined
+      const lat = hasTaskCoords ? task.lat : hasStoreCoords ? storeMeta?.lat : undefined
+      const lng = hasTaskCoords ? task.lng : hasStoreCoords ? storeMeta?.lng : undefined
+
+      if (lat !== undefined && lng !== undefined) {
+        const linked = isStoreStop ? getLinkedShoppingItems(task, shoppingItems) : []
         withCoords.push({
           taskId: task.id,
-          storeName,
+          storeName: isStoreStop ? storeName : task.title,
           title: task.title,
-          lat: storeMeta.lat,
-          lng: storeMeta.lng,
-          address: storeMeta.address,
-          estimatedDurationMin: storeMeta.estimatedDurationMin,
-          itemCount: {
-            done: linked.filter((i) => i.bought).length,
-            total: linked.length,
-          },
+          lat,
+          lng,
+          isStoreStop,
+          timeWindow: task.timeWindow,
+          address: storeMeta?.address,
+          estimatedDurationMin: storeMeta?.estimatedDurationMin,
+          itemCount: isStoreStop
+            ? {
+                done: linked.filter((i) => i.bought).length,
+                total: linked.length,
+              }
+            : { done: 0, total: 0 },
         })
-      } else if (!missing.includes(storeName)) {
+      } else if (isStoreStop && !missing.includes(storeName)) {
         missing.push(storeName)
       }
     }
@@ -405,7 +413,7 @@ function TripRouteModalContent({
 
             {route.orderedStops.length === 0 ? (
               <p className="px-4 py-6 text-center text-xs text-[var(--ink-secondary)]">
-                Keine verknüpften Laden-Stopps mit Koordinaten in {activeStage.shortLabel}.
+                Keine Stopps oder Aufgaben mit Koordinaten in {activeStage.shortLabel}.
               </p>
             ) : (
               <ol data-testid="route-stop-list" className="divide-y divide-[var(--border-hairline)]">
@@ -422,6 +430,7 @@ function TripRouteModalContent({
 
                 {route.orderedStops.map((stop, idx) => {
                   const leg = startPoint ? route.legs[idx] : idx > 0 ? route.legs[idx - 1] : null
+                  const isStore = stop.isStoreStop !== false
                   return (
                     <li key={stop.taskId} className="px-4 py-2.5">
                       {leg && (
@@ -429,31 +438,52 @@ function TripRouteModalContent({
                           ↓ ca. {formatKm(leg.roadKm)} · ~{formatDuration(leg.driveMin)}
                         </p>
                       )}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onClose()
-                          onOpenStop(stop.taskId)
-                        }}
-                        className="flex min-h-[44px] w-full items-center gap-3 text-left transition-colors hover:opacity-85"
-                      >
-                        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--accent-plan)] tabular-nums text-[11px] font-bold text-white">
-                          {idx + 1}
-                        </span>
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate text-sm font-semibold text-[var(--ink-primary)]">
-                            {stop.storeName}
+                      {isStore ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onClose()
+                            onOpenStop(stop.taskId)
+                          }}
+                          className="flex min-h-[44px] w-full items-center gap-3 text-left transition-colors hover:opacity-85"
+                        >
+                          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--accent-plan)] tabular-nums text-[11px] font-bold text-white">
+                            {idx + 1}
                           </span>
-                          {stop.address && (
-                            <span className="block truncate text-xs text-[var(--ink-secondary)]">
-                              {stop.address}
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-sm font-semibold text-[var(--ink-primary)]">
+                              {stop.storeName}
                             </span>
-                          )}
-                        </span>
-                        <span className="shrink-0 tabular-nums text-xs font-semibold text-[var(--accent-plan)]">
-                          {stop.itemCount.done}/{stop.itemCount.total} Artikel
-                        </span>
-                      </button>
+                            {stop.address && (
+                              <span className="block truncate text-xs text-[var(--ink-secondary)]">
+                                {stop.address}
+                              </span>
+                            )}
+                          </span>
+                          <span className="shrink-0 tabular-nums text-xs font-semibold text-[var(--accent-plan)]">
+                            {stop.itemCount.done}/{stop.itemCount.total} Artikel
+                          </span>
+                        </button>
+                      ) : (
+                        <div className="flex min-h-[44px] w-full items-center gap-3 text-left">
+                          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#4e6170] tabular-nums text-[11px] font-bold text-white">
+                            {idx + 1}
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-sm font-semibold text-[var(--ink-primary)]">
+                              {stop.title}
+                            </span>
+                            {stop.timeWindow && (
+                              <span className="block truncate tabular-nums text-xs text-[var(--ink-secondary)]">
+                                {stop.timeWindow}
+                              </span>
+                            )}
+                          </span>
+                          <span className="shrink-0 rounded-full bg-[var(--bg-subtle)] px-2 py-0.5 text-[11px] font-medium text-[var(--ink-secondary)]">
+                            Aufgabe
+                          </span>
+                        </div>
+                      )}
                     </li>
                   )
                 })}

@@ -708,6 +708,27 @@ export function validatePortablePlanFile(input: unknown): PlanValidationResult {
         errors.push(`${prefix}.linkedStore muss ein String sein.`)
         return
       }
+      if ((raw.lat !== undefined) !== (raw.lng !== undefined)) {
+        errors.push(`${prefix}: lat und lng müssen gemeinsam angegeben werden.`)
+        return
+      }
+      if (
+        raw.lat !== undefined &&
+        (typeof raw.lat !== 'number' || !Number.isFinite(raw.lat) || raw.lat < -90 || raw.lat > 90)
+      ) {
+        errors.push(`${prefix}.lat muss zwischen -90 und 90 liegen.`)
+        return
+      }
+      if (
+        raw.lng !== undefined &&
+        (typeof raw.lng !== 'number' ||
+          !Number.isFinite(raw.lng) ||
+          raw.lng < -180 ||
+          raw.lng > 180)
+      ) {
+        errors.push(`${prefix}.lng muss zwischen -180 und 180 liegen.`)
+        return
+      }
       if (!isNonEmptyString(raw.title)) {
         errors.push(`${prefix}.title fehlt oder ist leer.`)
         return
@@ -731,6 +752,10 @@ export function validatePortablePlanFile(input: unknown): PlanValidationResult {
       if (raw.timeWindow !== undefined) entry.timeWindow = raw.timeWindow
       if (raw.linkedStore !== undefined && raw.linkedStore.trim() !== '') {
         entry.linkedStore = raw.linkedStore.trim()
+      }
+      if (raw.lat !== undefined && raw.lng !== undefined) {
+        entry.lat = raw.lat
+        entry.lng = raw.lng
       }
       if (raw.note !== undefined) entry.note = raw.note
       planTasks.push(entry)
@@ -828,6 +853,15 @@ export function sanitizePortablePlan(plan: PortablePlanFile): PortablePlanFile {
       }
       if (task.linkedStore !== undefined && task.linkedStore.trim() !== '') {
         entry.linkedStore = task.linkedStore.trim()
+      }
+      if (
+        task.lat !== undefined &&
+        task.lng !== undefined &&
+        Number.isFinite(task.lat) &&
+        Number.isFinite(task.lng)
+      ) {
+        entry.lat = task.lat
+        entry.lng = task.lng
       }
       if (task.note !== undefined && task.note !== '') entry.note = task.note
       return entry
