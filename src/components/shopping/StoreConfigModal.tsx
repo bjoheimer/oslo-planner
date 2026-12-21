@@ -73,6 +73,8 @@ export interface StoreUpsertPayload {
   name: string
   address?: string
   estimatedDurationMin?: number
+  lat?: number
+  lng?: number
   openingHours?: Partial<Record<Weekday, TimeRange | null>>
   note?: string
 }
@@ -95,6 +97,8 @@ function StoreEditModalForm({
 }: Omit<StoreEditModalProps, 'open'>) {
   const [name, setName] = useState(store?.name ?? initialName ?? '')
   const [address, setAddress] = useState(store?.address ?? '')
+  const [latStr, setLatStr] = useState(store?.lat !== undefined ? String(store.lat) : '')
+  const [lngStr, setLngStr] = useState(store?.lng !== undefined ? String(store.lng) : '')
   const [durationStr, setDurationStr] = useState(
     store?.estimatedDurationMin !== undefined ? String(store.estimatedDurationMin) : '',
   )
@@ -129,7 +133,16 @@ function StoreEditModalForm({
   const durationInvalid =
     parsedDuration !== undefined && (!Number.isFinite(parsedDuration) || parsedDuration <= 0)
 
-  const canSubmit = trimmedName.length > 0 && !invalidDay && !durationInvalid
+  const hasLat = latStr.trim() !== ''
+  const hasLng = lngStr.trim() !== ''
+  const parsedLat = hasLat ? Number(latStr.trim().replace(',', '.')) : undefined
+  const parsedLng = hasLng ? Number(lngStr.trim().replace(',', '.')) : undefined
+  const coordsInvalid =
+    hasLat !== hasLng ||
+    (hasLat && (!Number.isFinite(parsedLat!) || parsedLat! < -90 || parsedLat! > 90)) ||
+    (hasLng && (!Number.isFinite(parsedLng!) || parsedLng! < -180 || parsedLng! > 180))
+
+  const canSubmit = trimmedName.length > 0 && !invalidDay && !durationInvalid && !coordsInvalid
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault()
@@ -141,6 +154,8 @@ function StoreEditModalForm({
       address: address.trim(),
       note: note.trim(),
       estimatedDurationMin: parsedDuration !== undefined ? Math.round(parsedDuration) : undefined,
+      lat: parsedLat,
+      lng: parsedLng,
     }
 
     if (hoursEnabled) {
@@ -252,6 +267,59 @@ function StoreEditModalForm({
               className="min-h-[44px] w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 text-sm text-[var(--ink-primary)]"
             />
           </div>
+
+          <details
+            className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)]/55 px-3 py-2"
+            open={coordsInvalid}
+          >
+            <summary className="cursor-pointer text-xs font-semibold text-[var(--ink-secondary)]">
+              Standort-Koordinaten (optional für Karte & Route)
+            </summary>
+            <div className="mt-2.5 grid grid-cols-2 gap-2.5 pb-1">
+              <div>
+                <label
+                  htmlFor="store-lat-input"
+                  className="mb-1 block text-[11px] font-medium text-[var(--ink-secondary)]"
+                >
+                  Breitengrad (lat)
+                </label>
+                <input
+                  id="store-lat-input"
+                  data-testid="store-modal-lat"
+                  type="text"
+                  inputMode="decimal"
+                  value={latStr}
+                  onChange={(e) => setLatStr(e.target.value)}
+                  placeholder="z. B. 59.9369"
+                  className="min-h-[40px] w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 text-xs tabular-nums text-[var(--ink-primary)]"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="store-lng-input"
+                  className="mb-1 block text-[11px] font-medium text-[var(--ink-secondary)]"
+                >
+                  Längengrad (lng)
+                </label>
+                <input
+                  id="store-lng-input"
+                  data-testid="store-modal-lng"
+                  type="text"
+                  inputMode="decimal"
+                  value={lngStr}
+                  onChange={(e) => setLngStr(e.target.value)}
+                  placeholder="z. B. 10.8962"
+                  className="min-h-[40px] w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 text-xs tabular-nums text-[var(--ink-primary)]"
+                />
+              </div>
+            </div>
+            {coordsInvalid && (
+              <p role="alert" className="pb-1 text-xs font-medium text-[var(--signal-danger)]">
+                Bitte beide Koordinaten gültig angeben (lat -90..90, lng -180..180) oder beide leer
+                lassen.
+              </p>
+            )}
+          </details>
 
           {/* Öffnungszeiten */}
           <fieldset className="space-y-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)]/55 p-3">

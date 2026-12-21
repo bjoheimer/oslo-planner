@@ -291,7 +291,42 @@ function LegalModalContent({
 
               <section className="space-y-1.5 border-t border-[var(--border-hairline)] pt-3">
                 <h4 className="font-semibold text-[var(--ink-primary)]">
-                  4. Ihre Rechte (Art. 15–21, 77 DSGVO)
+                  4. Optionale Kartenansicht (OpenStreetMap, 2-Klick-Lösung)
+                </h4>
+                <p>
+                  Die Routenberechnung selbst erfolgt vollständig lokal und offline in Ihrem
+                  Browser. Kartenkacheln von{' '}
+                  <strong className="font-semibold text-[var(--ink-primary)]">
+                    OpenStreetMap
+                  </strong>{' '}
+                  (<code>tile.openstreetmap.org</code>, betrieben von der OpenStreetMap Foundation,
+                  St John&apos;s Innovation Centre, Cowley Road, Cambridge, CB4 0WS, UK) werden{' '}
+                  <strong className="font-semibold text-[var(--ink-primary)]">
+                    nicht automatisch
+                  </strong>{' '}
+                  geladen, sondern erst nach Ihrem ausdrücklichen Klick auf „OpenStreetMap-Karte
+                  laden“ (Art. 6 Abs. 1 lit. a DSGVO).
+                </p>
+                <p>
+                  Erst ab diesem Moment übermittelt Ihr Browser technisch bedingt Ihre IP-Adresse
+                  und den User-Agent an die OpenStreetMap Foundation (ohne Cookies durch unsere
+                  App). Kartendaten stehen unter der Open Database License (ODbL),{' '}
+                  <code>© OpenStreetMap-Mitwirkende</code>. Weitere Informationen:{' '}
+                  <a
+                    href="https://osmfoundation.org/wiki/Privacy_Policy"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-medium text-[var(--accent-plan)] hover:underline"
+                  >
+                    OSMF Privacy Policy
+                  </a>
+                  .
+                </p>
+              </section>
+
+              <section className="space-y-1.5 border-t border-[var(--border-hairline)] pt-3">
+                <h4 className="font-semibold text-[var(--ink-primary)]">
+                  5. Ihre Rechte (Art. 15–21, 77 DSGVO)
                 </h4>
                 <p>
                   Sie haben gegenüber dem Verantwortlichen das Recht auf Auskunft, Berichtigung,
@@ -307,7 +342,7 @@ function LegalModalContent({
 
               <section className="space-y-1 border-t border-[var(--border-hairline)] pt-3">
                 <h4 className="font-semibold text-[var(--ink-primary)]">
-                  5. Hinweis zu Markennamen in der Demo-Vorlage
+                  6. Hinweis zu Markennamen in der Demo-Vorlage
                 </h4>
                 <p>
                   In der Demo-Vorlage genannte Laden- oder Ortsnamen (z. B. IKEA, Normal, Kiwi,
@@ -326,7 +361,8 @@ function LegalModalContent({
                 </h3>
                 <p className="mt-1">
                   Übersicht der eigenen Lizenz sowie aller im Production-Bundle enthaltenen
-                  Drittanbieter-Bibliotheken (ausschließlich MIT/ISC, keine Copyleft-Lizenzen).
+                  Drittanbieter-Bibliotheken (ausschließlich MIT/ISC/BSD-2-Clause, keine
+                  Copyleft-Lizenzen).
                 </p>
               </div>
               <div className="space-y-2">

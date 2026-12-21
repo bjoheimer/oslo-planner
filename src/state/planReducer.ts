@@ -114,6 +114,7 @@ export type PlanAction =
       patch: Partial<Omit<TripStage, 'id' | 'order'>>
     }
   | { type: 'REORDER_TRIP_STAGE'; id: string; direction: 'up' | 'down' }
+  | { type: 'REORDER_STAGE_STOPS'; stageId: string; orderedTaskIds: string[] }
   | { type: 'DELETE_TRIP_STAGE'; id: string; targetStageId?: string }
   | {
       type: 'UPSERT_STORE'
@@ -553,11 +554,64 @@ export function planReducer(state: PlanState, action: PlanAction): PlanState {
             delete next.windowEnd
           }
         }
+        if ('startPoint' in action.patch) {
+          if (action.patch.startPoint && action.patch.startPoint.label.trim() !== '') {
+            next.startPoint = {
+              label: action.patch.startPoint.label.trim(),
+              lat: action.patch.startPoint.lat,
+              lng: action.patch.startPoint.lng,
+            }
+          } else {
+            delete next.startPoint
+          }
+        }
+        if ('endPoint' in action.patch) {
+          if (action.patch.endPoint && action.patch.endPoint.label.trim() !== '') {
+            next.endPoint = {
+              label: action.patch.endPoint.label.trim(),
+              lat: action.patch.endPoint.lat,
+              lng: action.patch.endPoint.lng,
+            }
+          } else {
+            delete next.endPoint
+          }
+        }
         return next
       })
       return touchPlan(state, {
         ...state.plan,
         tripStages: updated,
+      })
+    }
+
+    case 'REORDER_STAGE_STOPS': {
+      if (!state.plan || state.plan.isPackingLocked) return state
+      const targetSet = new Set(action.orderedTaskIds)
+      if (targetSet.size <= 1) return state
+
+      const matchingTasks = state.plan.planTasks.filter(
+        (t) => t.stage === action.stageId && targetSet.has(t.id),
+      )
+      if (matchingTasks.length <= 1) return state
+
+      const byId = new Map(matchingTasks.map((t) => [t.id, t]))
+      const ordered = action.orderedTaskIds
+        .map((id) => byId.get(id))
+        .filter((t): t is PlanTask => t !== undefined)
+
+      if (ordered.length !== matchingTasks.length) return state
+
+      let cursor = 0
+      const nextTasks = state.plan.planTasks.map((task) => {
+        if (task.stage === action.stageId && targetSet.has(task.id)) {
+          return ordered[cursor++]
+        }
+        return task
+      })
+
+      return touchPlan(state, {
+        ...state.plan,
+        planTasks: nextTasks,
       })
     }
 
@@ -648,8 +702,15 @@ export function planReducer(state: PlanState, action: PlanAction): PlanState {
       ) {
         cleanStore.estimatedDurationMin = action.store.estimatedDurationMin
       }
-      if (action.store.lat !== undefined) cleanStore.lat = action.store.lat
-      if (action.store.lng !== undefined) cleanStore.lng = action.store.lng
+      if (
+        action.store.lat !== undefined &&
+        action.store.lng !== undefined &&
+        Number.isFinite(action.store.lat) &&
+        Number.isFinite(action.store.lng)
+      ) {
+        cleanStore.lat = action.store.lat
+        cleanStore.lng = action.store.lng
+      }
       if (action.store.note !== undefined && action.store.note.trim() !== '') {
         cleanStore.note = action.store.note.trim()
       }

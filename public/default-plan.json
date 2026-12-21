@@ -440,6 +440,16 @@
       "plannedDay": "sa",
       "windowStart": "09:00",
       "windowEnd": "18:00",
+      "startPoint": {
+        "label": "Oslo Sentrum",
+        "lat": 59.9114,
+        "lng": 10.7504
+      },
+      "endPoint": {
+        "label": "Campus / Wohnheim (Demo)",
+        "lat": 59.9403,
+        "lng": 10.7224
+      },
       "order": 0
     },
     {
@@ -479,6 +489,8 @@
       "id": "store-ikea-furuset",
       "name": "IKEA Furuset",
       "address": "Strømsveien 303, Oslo",
+      "lat": 59.9369,
+      "lng": 10.8962,
       "estimatedDurationMin": 60,
       "openingHours": {
         "mo": { "open": "10:00", "close": "22:00" },
@@ -495,6 +507,8 @@
       "id": "store-normal",
       "name": "Normal",
       "address": "Furuset Senter, Oslo",
+      "lat": 59.9415,
+      "lng": 10.8975,
       "estimatedDurationMin": 20,
       "openingHours": {
         "mo": { "open": "10:00", "close": "20:00" },
@@ -510,6 +524,8 @@
       "id": "store-supermarkt",
       "name": "Supermarkt",
       "address": "Cluster Furuset / Alnabru",
+      "lat": 59.9275,
+      "lng": 10.847,
       "estimatedDurationMin": 25,
       "openingHours": {
         "mo": { "open": "08:00", "close": "22:00" },
@@ -525,6 +541,8 @@
       "id": "store-clas-rusta",
       "name": "Clas Ohlson / Rusta",
       "address": "Oslo Stadtgebiet",
+      "lat": 59.9267,
+      "lng": 10.8489,
       "estimatedDurationMin": 30,
       "openingHours": {
         "mo": { "open": "09:00", "close": "20:00" },
@@ -540,6 +558,8 @@
       "id": "store-kiwi-rema",
       "name": "Kiwi / Rema 1000",
       "address": "Oslo (nähe Wohnheim)",
+      "lat": 59.9438,
+      "lng": 10.7285,
       "estimatedDurationMin": 30,
       "openingHours": {
         "mo": { "open": "07:00", "close": "23:00" },
@@ -555,6 +575,8 @@
       "id": "store-xxl-clas",
       "name": "XXL / Clas Ohlson",
       "address": "Alna Senter, Oslo",
+      "lat": 59.9267,
+      "lng": 10.8489,
       "estimatedDurationMin": 30,
       "openingHours": {
         "mo": { "open": "10:00", "close": "21:00" },
@@ -584,6 +606,8 @@
       "id": "store-apotek-1",
       "name": "Apotek 1",
       "address": "Oslo Zentrum",
+      "lat": 59.913,
+      "lng": 10.746,
       "estimatedDurationMin": 15,
       "openingHours": {
         "mo": { "open": "09:00", "close": "19:00" },

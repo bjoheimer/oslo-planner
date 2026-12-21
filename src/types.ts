@@ -133,6 +133,12 @@ export const UNASSIGNED_SHOPPING_STAGE = 'unassigned' as const
 
 export type ShoppingPhase = string
 
+export interface GeoPoint {
+  label: string
+  lat: number
+  lng: number
+}
+
 export interface TripStage {
   id: string
   shortLabel: string
@@ -142,6 +148,8 @@ export interface TripStage {
   plannedDay?: Weekday
   windowStart?: string
   windowEnd?: string
+  startPoint?: GeoPoint
+  endPoint?: GeoPoint
   order: number
 }
 

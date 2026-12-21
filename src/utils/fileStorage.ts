@@ -10,6 +10,7 @@ import {
 import type {
   Container,
   FileSystemFileHandleLike,
+  GeoPoint,
   ImportConflictReason,
   PackingItem,
   PlanTask,
@@ -330,6 +331,32 @@ export function validatePortablePlanFile(input: unknown): PlanValidationResult {
     return { plannedDay }
   }
 
+  function parseOptionalGeoPoint(raw: unknown, prefix: string): GeoPoint | undefined | null {
+    if (raw === undefined) return undefined
+    if (!isRecord(raw)) {
+      errors.push(`${prefix} muss ein Objekt { label, lat, lng } sein.`)
+      return null
+    }
+    if (!isNonEmptyString(raw.label)) {
+      errors.push(`${prefix}.label fehlt oder ist leer.`)
+      return null
+    }
+    if (typeof raw.lat !== 'number' || !Number.isFinite(raw.lat) || raw.lat < -90 || raw.lat > 90) {
+      errors.push(`${prefix}.lat muss zwischen -90 und 90 liegen.`)
+      return null
+    }
+    if (
+      typeof raw.lng !== 'number' ||
+      !Number.isFinite(raw.lng) ||
+      raw.lng < -180 ||
+      raw.lng > 180
+    ) {
+      errors.push(`${prefix}.lng muss zwischen -180 und 180 liegen.`)
+      return null
+    }
+    return { label: raw.label.trim(), lat: raw.lat, lng: raw.lng }
+  }
+
   function pushTripStageRaw(raw: unknown, prefix: string, allowSubtitleAsDate = false) {
     if (!isRecord(raw)) {
       errors.push(`${prefix} ist kein Objekt.`)
@@ -373,6 +400,10 @@ export function validatePortablePlanFile(input: unknown): PlanValidationResult {
     }
     const win = parseOptionalWindow(raw, prefix)
     if (!win) return
+    const startPoint = parseOptionalGeoPoint(raw.startPoint, `${prefix}.startPoint`)
+    if (startPoint === null) return
+    const endPoint = parseOptionalGeoPoint(raw.endPoint, `${prefix}.endPoint`)
+    if (endPoint === null) return
 
     tripStageIds.add(raw.id)
     const entry: TripStage = {
@@ -394,6 +425,8 @@ export function validatePortablePlanFile(input: unknown): PlanValidationResult {
       entry.windowStart = win.windowStart
       entry.windowEnd = win.windowEnd
     }
+    if (startPoint !== undefined) entry.startPoint = startPoint
+    if (endPoint !== undefined) entry.endPoint = endPoint
     tripStages.push(entry)
   }
 
@@ -829,6 +862,20 @@ export function sanitizePortablePlan(plan: PortablePlanFile): PortablePlanFile {
         ) {
           entry.windowStart = stage.windowStart.trim()
           entry.windowEnd = stage.windowEnd.trim()
+        }
+        if (stage.startPoint && stage.startPoint.label.trim() !== '') {
+          entry.startPoint = {
+            label: stage.startPoint.label.trim(),
+            lat: stage.startPoint.lat,
+            lng: stage.startPoint.lng,
+          }
+        }
+        if (stage.endPoint && stage.endPoint.label.trim() !== '') {
+          entry.endPoint = {
+            label: stage.endPoint.label.trim(),
+            lat: stage.endPoint.lat,
+            lng: stage.endPoint.lng,
+          }
         }
         return entry
       })

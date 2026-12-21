@@ -4,13 +4,14 @@ import {
   CheckCircle2,
   Clock,
   Compass,
+  Route,
   Settings2,
   ShoppingBag,
   Store,
 } from 'lucide-react'
 import { usePlan } from '../../state/usePlan.ts'
 import { getSortedTripStages, UNASSIGNED_SHOPPING_STAGE } from '../../types.ts'
-import type { PlanTask, ShoppingItem, StoreLocation, TripStage } from '../../types.ts'
+import type { GeoPoint, PlanTask, ShoppingItem, StoreLocation, TripStage } from '../../types.ts'
 import {
   DeleteStageModal,
   StageEditModal,
@@ -28,6 +29,7 @@ import { getShoppingCoverage } from '../../utils/tripSync.ts'
 import { ShoppingCatalogView } from './ShoppingCatalogView.tsx'
 import { StoreStopSheet } from './StoreStopSheet.tsx'
 import { TripBoardView } from './TripBoardView.tsx'
+import { TripRouteModal } from './TripRouteModal.tsx'
 import { TripStepView } from './TripStepView.tsx'
 import { TripTimelineModal } from './TripTimelineModal.tsx'
 
@@ -69,6 +71,7 @@ export function TripPlanView({ hideCompleted }: TripPlanViewProps) {
 
   const [activeStopTaskId, setActiveStopTaskId] = useState<string | null>(null)
   const [timelineOpen, setTimelineOpen] = useState(false)
+  const [routeModalOpen, setRouteModalOpen] = useState(false)
 
   const [taskModalState, setTaskModalState] = useState<{
     open: boolean
@@ -319,6 +322,8 @@ export function TripPlanView({ hideCompleted }: TripPlanViewProps) {
         name: payload.name,
         address: payload.address,
         estimatedDurationMin: payload.estimatedDurationMin,
+        lat: payload.lat,
+        lng: payload.lng,
         openingHours: payload.openingHours,
         note: payload.note,
       },
@@ -403,6 +408,17 @@ export function TripPlanView({ hideCompleted }: TripPlanViewProps) {
         )}
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            data-testid="open-route-map-btn"
+            onClick={() => setRouteModalOpen(true)}
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 text-xs font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--bg-subtle)] lg:min-h-[36px]"
+          >
+            <Route className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span className="hidden sm:inline">Route & Karte</span>
+            <span className="sm:hidden">Route</span>
+          </button>
+
           <button
             type="button"
             data-testid="open-timeline-btn"
@@ -637,6 +653,28 @@ export function TripPlanView({ hideCompleted }: TripPlanViewProps) {
           setStageModalState({ open: true, mode: 'edit', entry: toStageEntry(stage) })
         }
         onOpenStoreManager={() => setStoreManagerOpen(true)}
+      />
+
+      {/* Lokaler Rundweg-Optimierer & optionale 2-Klick-OpenStreetMap-Karte */}
+      <TripRouteModal
+        open={routeModalOpen}
+        stages={stages}
+        activeStageId={effectiveStageId}
+        onSelectStage={setActiveStageId}
+        tasks={plan.planTasks}
+        shoppingItems={plan.shoppingItems}
+        stores={stores}
+        isLocked={isLocked}
+        onClose={() => setRouteModalOpen(false)}
+        onOpenStop={(taskId) => setActiveStopTaskId(taskId)}
+        onEditStore={handleOpenEditStore}
+        onApplyOrder={(stageId, orderedTaskIds) => {
+          dispatch({ type: 'REORDER_STAGE_STOPS', stageId, orderedTaskIds })
+          showToast('Optimierte Stopp-Reihenfolge übernommen.', 'success')
+        }}
+        onUpdateStageWaypoints={(stageId, patch: { startPoint?: GeoPoint; endPoint?: GeoPoint }) => {
+          dispatch({ type: 'UPDATE_TRIP_STAGE', id: stageId, patch })
+        }}
       />
 
       {/* Modals (nur im Planungsmodus) */}

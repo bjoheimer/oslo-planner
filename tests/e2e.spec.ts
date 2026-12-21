@@ -232,6 +232,14 @@ test.describe('Desktop (1440×900)', () => {
   test('Vorab & einheitlicher Fahrplan (Stopps, Einkaufsliste, Öffnungszeiten & Fixiert)', async ({
     page,
   }) => {
+    const externalRequests: string[] = []
+    page.on('request', (req) => {
+      const url = req.url()
+      if (/^https?:\/\//.test(url) && !url.startsWith('http://127.0.0.1') && !url.startsWith('http://localhost')) {
+        externalRequests.push(url)
+      }
+    })
+
     await page.goto('/', { waitUntil: 'networkidle' })
 
     // 3 Haupttabs in der Sidebar
@@ -337,12 +345,48 @@ test.describe('Desktop (1440×900)', () => {
     await page.getByTestId('trip-timeline-modal').getByRole('button', { name: 'Schließen' }).first().click()
     await expect(page.getByTestId('trip-timeline-modal')).toHaveCount(0)
 
+    // Route & Karte Modal: Offline-Optimierung & 0 externe Requests vor 2-Klick-Consent
+    await page.getByTestId('open-route-map-btn').click()
+    const routeModal = page.getByTestId('trip-route-modal')
+    await expect(routeModal).toBeVisible()
+    await expect(routeModal.getByTestId('route-stop-list')).toContainText('IKEA Furuset')
+    await expect(routeModal).toContainText('km')
+    await expect(routeModal.getByTestId('osm-privacy-gate')).toBeVisible()
+    expect(externalRequests).toEqual([])
+
+    // 2-Klick OpenStreetMap mit stubbed Tiles testen
+    await page.route('https://tile.openstreetmap.org/**', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'image/png',
+        body: Buffer.from(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+          'base64',
+        ),
+      }),
+    )
+    await routeModal.getByTestId('load-osm-map-btn').click()
+    await expect(routeModal.getByTestId('osm-map-container')).toBeVisible()
+    await expect(routeModal.locator('.leaflet-container')).toBeVisible()
+    await expect(routeModal).toContainText('OpenStreetMap')
+    await routeModal.getByTestId('unload-osm-map-btn').click()
+    await expect(routeModal.getByTestId('osm-privacy-gate')).toBeVisible()
+    await routeModal.getByRole('button', { name: 'Schließen' }).first().click()
+    await expect(routeModal).toHaveCount(0)
+
     // Fixierter Modus: lineare Schritt-Ansicht ohne CRUD-Controls
     await page.getByTestId('desktop-lock-toggle').click()
     await expect(page.getByTestId('trip-board')).toHaveCount(0)
     await expect(page.getByTestId('trip-step-view')).toBeVisible()
     await expect(page.getByTestId('manage-trip-stages-btn')).toHaveCount(0)
     await expect(page.getByTestId('manage-stores-btn')).toHaveCount(0)
+
+    // Route & Karte im fixierten Modus ist read-only (kein Übernehmen / keine Start-Auswahl)
+    await page.getByTestId('open-route-map-btn').click()
+    await expect(page.getByTestId('trip-route-modal')).toBeVisible()
+    await expect(page.getByTestId('apply-optimized-route-btn')).toHaveCount(0)
+    await expect(page.getByTestId('route-start-select')).toHaveCount(0)
+    await page.getByTestId('trip-route-modal').getByRole('button', { name: 'Schließen' }).first().click()
 
     // Im fixierten Modus öffnet Klick auf Supermarkt-Stopp das read-only Sheet
     await page.getByTestId('open-stop-task-004').click()
@@ -361,8 +405,11 @@ test.describe('Desktop (1440×900)', () => {
     await page.getByTestId('legal-tab-privacy').click()
     await expect(legalDialog).toContainText('GitHub Pages')
     await expect(legalDialog).toContainText('TDDDG')
+    await expect(legalDialog).toContainText('OpenStreetMap')
     await page.getByTestId('legal-tab-licenses').click()
     await expect(legalDialog).toContainText('lucide-react')
+    await expect(legalDialog).toContainText('leaflet')
+    await expect(legalDialog).toContainText('BSD-2-Clause')
     await expect(legalDialog).toContainText('workbox')
     await legalDialog.getByRole('button', { name: 'Schließen', exact: true }).last().click()
     await expect(legalDialog).toHaveCount(0)
@@ -460,6 +507,26 @@ test.describe('Mobile (390×844)', () => {
       'Geschlossen',
     )
     await page.getByTestId('trip-timeline-modal').getByRole('button', { name: 'Schließen' }).first().click()
+
+    // Mobile Route & Karte Modal ohne horizontalen Overflow und 0 externe Requests
+    const mobileExternal: string[] = []
+    const onReq = (req: import('@playwright/test').Request) => {
+      const url = req.url()
+      if (/^https?:\/\//.test(url) && !url.startsWith('http://127.0.0.1') && !url.startsWith('http://localhost')) {
+        mobileExternal.push(url)
+      }
+    }
+    page.on('request', onReq)
+    await page.getByTestId('open-route-map-btn').click()
+    await expect(page.getByTestId('trip-route-modal')).toBeVisible()
+    await expect(page.getByTestId('osm-privacy-gate')).toBeVisible()
+    const routeNoOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    )
+    expect(routeNoOverflow, 'Horizontaler Overflow in Route & Karte').toBe(true)
+    expect(mobileExternal).toEqual([])
+    page.off('request', onReq)
+    await page.getByTestId('trip-route-modal').getByRole('button', { name: 'Schließen' }).first().click()
 
     // Reload -> Working-Cache bewahrt Haken im Stopp-Sheet
     await page.reload({ waitUntil: 'networkidle' })
