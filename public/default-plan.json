@@ -430,45 +430,43 @@
       "packedReturn": false
     }
   ],
-  "shoppingPhases": [
+  "tripStages": [
     {
-      "id": "A-sa-vormittag",
-      "shortLabel": "Phase A",
-      "title": "Sa Vormittag",
-      "subtitle": "02.01., 09:00–11:40 · Vor Schlüssel",
-      "hint": "Cluster Furuset / Alnabru (IKEA Furuset ab 10:00, Coop Obs ab 08:00, Normal im Furuset Senter ab 10:00).",
+      "id": "tag-1-einzug",
+      "shortLabel": "Tag 1",
+      "dateLabel": "Sa, 02.01.",
+      "title": "Einzug & Shopping",
+      "hint": "Letzter regulärer Einkaufstag vor dem geschlossenen Sonntag – gültigen Ausweis/Reisepass zur Schlüsselabholung mitnehmen.",
       "plannedDay": "sa",
       "windowStart": "09:00",
-      "windowEnd": "11:40",
+      "windowEnd": "18:00",
       "order": 0
     },
     {
-      "id": "B-sa-nachmittag",
-      "shortLabel": "Phase B",
-      "title": "Sa Nachmittag",
-      "subtitle": "02.01., 15:00–18:00 · Nach Zimmer-Check",
-      "hint": "Erst im Wohnheim prüfen, was da ist – Supermarkt-Einkauf ist Pflicht vor dem geschlossenen Sonntag!",
-      "plannedDay": "sa",
-      "windowStart": "15:00",
-      "windowEnd": "18:00",
+      "id": "tag-2-sonntag",
+      "shortLabel": "Tag 2",
+      "dateLabel": "So, 03.01.",
+      "title": "Ankommen & Online-Orga",
+      "hint": "Fast alle regulären Geschäfte sind geschlossen (nur kleine Søndagsåpent-Supermärkte offen).",
+      "plannedDay": "su",
       "order": 1
     },
     {
-      "id": "C-woche-1",
-      "shortLabel": "Phase C",
-      "title": "Erste Woche",
-      "subtitle": "04.–10.01. · Winter & Sport",
-      "hint": "Brodder bei Glätte + Supplements (Online-Shops oder vor Ort in Oslo).",
+      "id": "woche-1",
+      "shortLabel": "Woche 1",
+      "dateLabel": "04.–10.01.",
+      "title": "Uni, UDI & Alltag",
+      "hint": "Für den UDI-Termin: Ausweis/Reisepass, Zulassungsbescheid, Mietvertrag, EHIC/Auslands-KV & Grant Agreement bereithalten.",
       "plannedDay": "mo",
       "windowStart": "10:00",
       "windowEnd": "18:00",
       "order": 2
     },
     {
-      "id": "D-sommer",
-      "shortLabel": "Phase D",
-      "title": "Sommer",
-      "subtitle": "Mai/Juni · Nordnorwegen-Roadtrip",
+      "id": "sommer",
+      "shortLabel": "Sommer",
+      "dateLabel": "Mai/Juni",
+      "title": "Roadtrip & Später",
       "hint": "Erst kurz vor dem Sommer-Roadtrip besorgen.",
       "plannedDay": "sa",
       "windowStart": "10:00",
@@ -602,7 +600,7 @@
     {
       "id": "shop-001",
       "name": "Bettdecke (140×200 cm)",
-      "phase": "A-sa-vormittag",
+      "phase": "tag-1-einzug",
       "store": "IKEA Furuset",
       "note": "Norwegisches Standardmaß",
       "bought": false
@@ -610,7 +608,7 @@
     {
       "id": "shop-002",
       "name": "Kopfkissen (50×70 cm)",
-      "phase": "A-sa-vormittag",
+      "phase": "tag-1-einzug",
       "store": "IKEA Furuset",
       "note": "Norwegisches Standardmaß",
       "bought": false
@@ -618,49 +616,49 @@
     {
       "id": "shop-003",
       "name": "Mülleimer fürs Zimmer",
-      "phase": "A-sa-vormittag",
+      "phase": "tag-1-einzug",
       "store": "IKEA Furuset",
       "bought": false
     },
     {
       "id": "shop-004",
       "name": "Kleiderbügel (10er-Pack)",
-      "phase": "A-sa-vormittag",
+      "phase": "tag-1-einzug",
       "store": "IKEA Furuset",
       "bought": false
     },
     {
       "id": "shop-005",
       "name": "Brotdose & Thermobecher",
-      "phase": "A-sa-vormittag",
+      "phase": "tag-1-einzug",
       "store": "IKEA Furuset",
       "bought": false
     },
     {
       "id": "shop-006",
       "name": "Steckdosenleiste",
-      "phase": "A-sa-vormittag",
+      "phase": "tag-1-einzug",
       "store": "IKEA Furuset",
       "bought": false
     },
     {
       "id": "shop-007",
       "name": "Duschgel & Zahnpasta (Normalgröße)",
-      "phase": "A-sa-vormittag",
+      "phase": "tag-1-einzug",
       "store": "Normal",
       "bought": false
     },
     {
       "id": "shop-008",
       "name": "Handseife & Haushaltstücher",
-      "phase": "A-sa-vormittag",
+      "phase": "tag-1-einzug",
       "store": "Normal",
       "bought": false
     },
     {
       "id": "shop-009",
       "name": "Wollwaschmittel",
-      "phase": "A-sa-vormittag",
+      "phase": "tag-1-einzug",
       "store": "Supermarkt",
       "note": "Für Merino- & Stricksachen",
       "bought": false
@@ -668,14 +666,14 @@
     {
       "id": "shop-010",
       "name": "Allzweckreiniger & Müllbeutel",
-      "phase": "A-sa-vormittag",
+      "phase": "tag-1-einzug",
       "store": "Supermarkt",
       "bought": false
     },
     {
       "id": "shop-011",
       "name": "Putzeimer & Wischmopp",
-      "phase": "B-sa-nachmittag",
+      "phase": "tag-1-einzug",
       "store": "Clas Ohlson / Rusta",
       "note": "Erst in der WG prüfen",
       "bought": false
@@ -683,7 +681,7 @@
     {
       "id": "shop-012",
       "name": "Küchen-Basics (Teller, Schüssel, Messer)",
-      "phase": "B-sa-nachmittag",
+      "phase": "tag-1-einzug",
       "store": "Clas Ohlson / Rusta",
       "note": "Erst WG-Küche prüfen",
       "bought": false
@@ -691,7 +689,7 @@
     {
       "id": "shop-013",
       "name": "Lebensmittel fürs Wochenende",
-      "phase": "B-sa-nachmittag",
+      "phase": "tag-1-einzug",
       "store": "Kiwi / Rema 1000",
       "note": "Pflicht vor dem geschlossenen Sonntag",
       "bought": false
@@ -699,14 +697,14 @@
     {
       "id": "shop-014",
       "name": "Frühstücks-Basics & Kaffee/Tee",
-      "phase": "B-sa-nachmittag",
+      "phase": "tag-1-einzug",
       "store": "Kiwi / Rema 1000",
       "bought": false
     },
     {
       "id": "shop-015",
       "name": "Schuh-Spikes (Brodder)",
-      "phase": "C-woche-1",
+      "phase": "woche-1",
       "store": "XXL / Clas Ohlson",
       "note": "Wichtig bei glatten Gehwegen im Winter",
       "bought": false
@@ -714,50 +712,24 @@
     {
       "id": "shop-016",
       "name": "Sport-Supplements & Vitamin D",
-      "phase": "C-woche-1",
+      "phase": "woche-1",
       "store": "Online",
       "bought": false
     },
     {
       "id": "shop-017",
       "name": "Sonnencreme",
-      "phase": "D-sommer",
+      "phase": "sommer",
       "store": "Apotek 1",
       "bought": false
     },
     {
       "id": "shop-018",
       "name": "Mückenspray",
-      "phase": "D-sommer",
+      "phase": "sommer",
       "store": "Apotek 1",
       "note": "Für Sommer-Wanderungen",
       "bought": false
-    }
-  ],
-  "arrivalStages": [
-    {
-      "id": "tag-1-einzug",
-      "shortLabel": "Tag 1",
-      "dateLabel": "Sa, 02.01.",
-      "title": "Einzug & Shopping",
-      "hint": "Letzter regulärer Einkaufstag vor dem geschlossenen Sonntag – gültigen Ausweis/Reisepass zur SiO-Schlüsselabholung mitnehmen.",
-      "order": 0
-    },
-    {
-      "id": "tag-2-sonntag",
-      "shortLabel": "Tag 2",
-      "dateLabel": "So, 03.01.",
-      "title": "Ankommen & Online-Orga",
-      "hint": "Fast alle regulären Geschäfte sind geschlossen (nur kleine Søndagsåpent-Supermärkte wie Joker/Bunnpris offen).",
-      "order": 1
-    },
-    {
-      "id": "woche-1",
-      "shortLabel": "Woche 1",
-      "dateLabel": "04.–10.01.",
-      "title": "Uni, UDI & Alltag",
-      "hint": "Für den UDI-Termin: Ausweis/Reisepass, Zulassungsbescheid, Mietvertrag, EHIC/Auslands-KV & Grant Agreement bereithalten.",
-      "order": 2
     }
   ],
   "planTasks": [
@@ -787,7 +759,8 @@
       "id": "task-004",
       "stage": "tag-1-einzug",
       "timeWindow": "09:00–09:50",
-      "title": "Supermarkt & Drogerie-Stopp",
+      "title": "Stopp: Supermarkt",
+      "linkedStore": "Supermarkt",
       "note": "Waschmittel, Putzmittel, Papierwaren",
       "done": false
     },
@@ -796,7 +769,17 @@
       "stage": "tag-1-einzug",
       "timeWindow": "10:00–11:15",
       "title": "Haupt-Stopp IKEA Furuset",
+      "linkedStore": "IKEA Furuset",
       "note": "Bettdecke, Kissen, Mülleimer, Bügel & Steckdosenleiste",
+      "done": false
+    },
+    {
+      "id": "task-015",
+      "stage": "tag-1-einzug",
+      "timeWindow": "11:15–11:40",
+      "title": "Kurz-Stopp Normal",
+      "linkedStore": "Normal",
+      "note": "Drogerie-Basics im Furuset Senter",
       "done": false
     },
     {
@@ -815,10 +798,20 @@
       "done": false
     },
     {
+      "id": "task-016",
+      "stage": "tag-1-einzug",
+      "timeWindow": "15:00–16:00",
+      "title": "Stopp: Clas Ohlson / Rusta",
+      "linkedStore": "Clas Ohlson / Rusta",
+      "note": "Erst prüfen, was in der WG schon vorhanden ist",
+      "done": false
+    },
+    {
       "id": "task-008",
       "stage": "tag-1-einzug",
-      "timeWindow": "15:00–17:30",
-      "title": "Wochenend-Einkauf erledigen",
+      "timeWindow": "16:00–17:30",
+      "title": "Wochenend-Einkauf Kiwi / Rema 1000",
+      "linkedStore": "Kiwi / Rema 1000",
       "note": "Sonntag sind reguläre Supermärkte geschlossen",
       "done": false
     },
@@ -855,9 +848,30 @@
       "done": false
     },
     {
+      "id": "task-017",
+      "stage": "woche-1",
+      "title": "Winter-Stopp XXL / Clas Ohlson",
+      "linkedStore": "XXL / Clas Ohlson",
+      "done": false
+    },
+    {
+      "id": "task-018",
+      "stage": "woche-1",
+      "title": "Online-Bestellung (Supplements)",
+      "linkedStore": "Online",
+      "done": false
+    },
+    {
       "id": "task-014",
       "stage": "woche-1",
       "title": "Sportkarte aktivieren & Finanz-Check",
+      "done": false
+    },
+    {
+      "id": "task-019",
+      "stage": "sommer",
+      "title": "Sommer-Besorgungen Apotek 1",
+      "linkedStore": "Apotek 1",
       "done": false
     }
   ]

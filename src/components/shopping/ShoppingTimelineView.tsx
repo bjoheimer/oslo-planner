@@ -8,11 +8,11 @@ import {
   Settings2,
   Store,
 } from 'lucide-react'
-import { WEEKDAYS, WEEKDAY_LABELS, WEEKDAY_LONG_LABELS } from '../../types.ts'
+import { UNASSIGNED_SHOPPING_STAGE, WEEKDAYS, WEEKDAY_LABELS, WEEKDAY_LONG_LABELS } from '../../types.ts'
 import type {
   ShoppingItem,
-  ShoppingPhaseConfig,
   StoreLocation,
+  TripStage,
   Weekday,
 } from '../../types.ts'
 import {
@@ -22,7 +22,7 @@ import {
 } from '../../utils/storeHours.ts'
 
 interface ShoppingTimelineViewProps {
-  phases: ShoppingPhaseConfig[]
+  stages: TripStage[]
   activePhaseId: string
   onSelectPhase: (phaseId: string) => void
   items: ShoppingItem[]
@@ -31,12 +31,12 @@ interface ShoppingTimelineViewProps {
   isLocked: boolean
   onSelectStoreInFocus: (storeName: string) => void
   onEditStore: (storeName: string) => void
-  onEditPhaseWindow: (phase: ShoppingPhaseConfig) => void
+  onEditPhaseWindow: (stage: TripStage) => void
   onOpenStoreManager: () => void
 }
 
 export function ShoppingTimelineView({
-  phases,
+  stages,
   activePhaseId,
   onSelectPhase,
   items,
@@ -50,14 +50,17 @@ export function ShoppingTimelineView({
 }: ShoppingTimelineViewProps) {
   const [dayOverride, setDayOverride] = useState<{ phaseId: string; day: Weekday } | null>(null)
 
-  const activePhase = phases.find((p) => p.id === activePhaseId) ?? phases[0]
+  const activePhase = stages.find((p) => p.id === activePhaseId) ?? stages[0]
   const activeDay: Weekday =
     dayOverride && activePhase && dayOverride.phaseId === activePhase.id
       ? dayOverride.day
       : (activePhase?.plannedDay ?? 'sa')
 
   const phaseItems = useMemo(
-    () => (activePhase ? items.filter((i) => i.phase === activePhase.id) : []),
+    () =>
+      activePhase
+        ? items.filter((i) => i.phase !== UNASSIGNED_SHOPPING_STAGE && i.phase === activePhase.id)
+        : [],
     [items, activePhase],
   )
 
@@ -115,7 +118,7 @@ export function ShoppingTimelineView({
             aria-label="Einkaufs-Phase wählen"
             className="flex flex-wrap gap-1.5"
           >
-            {phases.map((phase) => {
+            {stages.map((phase) => {
               const active = phase.id === activePhase.id
               return (
                 <button

@@ -198,8 +198,9 @@ test.describe('Desktop (1440×900)', () => {
     expect(downloadPath).toBeTruthy()
     const rawJson = await fs.readFile(downloadPath!, 'utf8')
     expect(rawJson).toContain('\n  "schemaVersion": 1,')
+    expect(rawJson).toContain('"tripStages": [')
     expect(rawJson).toContain('"stores": [')
-    expect(rawJson).toContain('"windowStart": "09:00"')
+    expect(rawJson).toContain('"linkedStore": "IKEA Furuset"')
     expect(rawJson).toContain('Export-Test-Item')
     expect(rawJson).toContain('"estimatedWeightG": 1500')
     expect(rawJson).toContain('"estimatedVolumeL": 4.5')
@@ -228,168 +229,129 @@ test.describe('Desktop (1440×900)', () => {
     ).toBeVisible()
   })
 
-  test('Vorab, Einkauf (Kanban + Fokus), Ankunft (Kanban + Fokus) & Fixiert-Sperre', async ({
+  test('Vorab & einheitlicher Fahrplan (Stopps, Einkaufsliste, Öffnungszeiten & Fixiert)', async ({
     page,
   }) => {
     await page.goto('/', { waitUntil: 'networkidle' })
+
+    // 3 Haupttabs in der Sidebar
+    await expect(page.locator('aside nav button')).toHaveCount(3)
 
     // Vorab
     await page.locator('aside nav button', { hasText: 'Vorab' }).click()
     await expect(page.locator('[data-testid^="plan-task-"]')).toHaveCount(3)
 
-    // Einkaufen: Standard auf Desktop entsperrt ist Kanban-Board (4 Phasen)
-    await page.locator('aside nav button', { hasText: 'Einkaufen' }).click()
-    await expect(page.getByTestId('shopping-board')).toBeVisible()
-    await expect(page.locator('[data-testid^="shopping-board-col-"]')).toHaveCount(4)
-
-    // Quick-Move: shop-010 (A) -> B-sa-nachmittag und zurück
-    await page.getByTestId('quick-move-shop-shop-010').selectOption('B-sa-nachmittag')
-    await expect(
-      page.getByTestId('shopping-board-col-B-sa-nachmittag').getByTestId('shopping-card-shop-010'),
-    ).toBeVisible()
-
-    // HTML5 Drag & Drop: shop-010 zurück nach A-sa-vormittag (Header als Ziel)
-    await page
-      .getByTestId('shopping-card-shop-010')
-      .dragTo(page.getByTestId('shopping-board-col-A-sa-vormittag').locator('header'))
-    await expect(
-      page.getByTestId('shopping-board-col-A-sa-vormittag').getByTestId('shopping-card-shop-010'),
-    ).toBeVisible()
-
-    // Neue Phase anlegen ("Phase E"), Item verschieben, Phase löschen mit Migration nach A
-    await page.getByTestId('board-add-shopping-phase-btn').click()
-    await page.getByTestId('stage-modal-short').fill('Phase E')
-    await page.getByTestId('stage-modal-title').fill('Nachbestellung')
-    await page.getByTestId('stage-modal-submit').click()
-    await expect(page.locator('[data-testid^="shopping-board-col-"]')).toHaveCount(5)
-
-    const phaseECol = page.locator('[data-testid^="shopping-board-col-"]', {
-      has: page.locator('h3', { hasText: 'Phase E' }),
-    })
-    const phaseEId = ((await phaseECol.getAttribute('data-testid')) ?? '').replace(
-      'shopping-board-col-',
-      '',
-    )
-    await page.getByTestId('quick-move-shop-shop-010').selectOption(phaseEId)
-    await expect(phaseECol.getByTestId('shopping-card-shop-010')).toBeVisible()
-
-    await page.getByTestId(`delete-shopping-phase-col-${phaseEId}`).click()
-    await page.getByTestId('delete-stage-target').selectOption('A-sa-vormittag')
-    await page.getByTestId('confirm-delete-stage').click()
-    await expect(page.locator('[data-testid^="shopping-board-col-"]')).toHaveCount(4)
-    await expect(
-      page.getByTestId('shopping-board-col-A-sa-vormittag').getByTestId('shopping-card-shop-010'),
-    ).toBeVisible()
-
-    // Wechsel in Fokus-Ansicht (Split-View) & Laden-Filter prüfen
-    await page.getByTestId('shopping-view-focus').click()
-    await expect(page.locator('[data-testid^="shopping-item-"]')).toHaveCount(10)
-
-    await page.getByTestId('desktop-store-filter-IKEA Furuset').click()
-    await expect(page.locator('[data-testid^="shopping-item-"]')).toHaveCount(6)
-    await expect(page.getByTestId('shopping-group-IKEA Furuset')).toContainText('Steckdosenleiste')
-    await expect(page.getByTestId('shopping-group-IKEA Furuset')).toContainText(
-      'Mülleimer fürs Zimmer',
+    // Fahrplan: Desktop-Kanban (4 Etappen) & alle 18 Artikel eingeplant
+    await page.locator('aside nav button', { hasText: 'Fahrplan' }).click()
+    await expect(page.getByTestId('trip-board')).toBeVisible()
+    await expect(page.locator('[data-testid^="trip-board-col-"]')).toHaveCount(4)
+    await expect(page.getByTestId('shopping-coverage-banner')).toContainText(
+      'Alle 18 Einkaufsartikel sind in Stopps eingeplant.',
     )
 
-    await page.getByTestId('desktop-store-filter-Supermarkt').click()
-    await expect(page.locator('[data-testid^="shopping-item-"]')).toHaveCount(2)
-    await expect(page.getByTestId('shopping-group-Supermarkt')).toContainText('Wollwaschmittel')
+    // Klick auf IKEA Furuset Stopp öffnet fokussiertes Laden-Sheet mit 6 Artikeln
+    await page.getByTestId('trip-card-task-005').getByTestId('open-stop-task-005').click()
+    const sheet = page.getByTestId('store-stop-sheet')
+    await expect(sheet).toBeVisible()
+    await expect(sheet.locator('[data-testid^="stop-sheet-item-"]')).toHaveCount(6)
+    await expect(sheet).toContainText('Steckdosenleiste')
+    for (const id of ['shop-001', 'shop-002', 'shop-003', 'shop-004', 'shop-005', 'shop-006']) {
+      await sheet.getByTestId(`stop-sheet-item-${id}`).locator('button').first().click()
+    }
+    await expect(sheet.getByTestId('stop-sheet-complete-banner')).toBeVisible()
+    await sheet.getByTestId('store-stop-sheet-close').click()
+    await expect(sheet).toHaveCount(0)
+    await expect(page.getByTestId('trip-card-task-005')).toContainText('6/6 Artikel')
 
-    await page.getByTestId('shopping-item-shop-009').locator('button').first().click()
-    await page.getByTestId('shopping-hide-bought').click()
-    await expect(page.locator('[data-testid^="shopping-item-"]')).toHaveCount(1)
-
-    // Ankunft: Standard auf Desktop entsperrt ist Kanban-Board (3 Abschnitte)
-    await page.locator('aside nav button', { hasText: 'Ankunft' }).click()
-    await expect(page.getByTestId('ankunft-board')).toBeVisible()
-    await expect(page.locator('[data-testid^="ankunft-board-col-"]')).toHaveCount(3)
-
-    // Quick-Move + DnD zwischen Abschnitten
-    await page.getByTestId('quick-move-task-task-008').selectOption('tag-2-sonntag')
+    // Quick-Move + Drag & Drop einer normalen Aufgabe zwischen Etappen
+    await page.getByTestId('quick-move-task-task-009').selectOption('tag-1-einzug')
     await expect(
-      page.getByTestId('ankunft-board-col-tag-2-sonntag').getByTestId('ankunft-card-task-008'),
+      page.getByTestId('trip-board-col-tag-1-einzug').getByTestId('trip-card-task-009'),
     ).toBeVisible()
     await page
-      .getByTestId('ankunft-card-task-008')
-      .dragTo(page.getByTestId('ankunft-board-col-tag-1-einzug').locator('header'))
+      .getByTestId('trip-card-task-009')
+      .dragTo(page.getByTestId('trip-board-col-tag-2-sonntag').locator('header'))
     await expect(
-      page.getByTestId('ankunft-board-col-tag-1-einzug').getByTestId('ankunft-card-task-008'),
+      page.getByTestId('trip-board-col-tag-2-sonntag').getByTestId('trip-card-task-009'),
     ).toBeVisible()
 
-    // Neuen Abschnitt anlegen, Aufgabe verschieben, Abschnitt löschen mit Migration
-    await page.getByTestId('board-add-arrival-stage-btn').click()
+    // Neue Etappe anlegen ("Woche 2"), Aufgabe verschieben, löschen mit Migration
+    await page.getByTestId('board-add-trip-stage-btn').click()
     await page.getByTestId('stage-modal-short').fill('Woche 2')
     await page.getByTestId('stage-modal-title').fill('Alltag')
-    await page.getByTestId('stage-modal-secondary').fill('11.–17.01.')
     await page.getByTestId('stage-modal-submit').click()
-    await expect(page.locator('[data-testid^="ankunft-board-col-"]')).toHaveCount(4)
+    await expect(page.locator('[data-testid^="trip-board-col-"]')).toHaveCount(5)
 
-    const woche2Col = page.locator('[data-testid^="ankunft-board-col-"]', {
+    const woche2Col = page.locator('[data-testid^="trip-board-col-"]', {
       has: page.locator('h3', { hasText: 'Woche 2' }),
     })
     const woche2Id = ((await woche2Col.getAttribute('data-testid')) ?? '').replace(
-      'ankunft-board-col-',
+      'trip-board-col-',
       '',
     )
-    await page.getByTestId('quick-move-task-task-008').selectOption(woche2Id)
-    await expect(woche2Col.getByTestId('ankunft-card-task-008')).toBeVisible()
+    await page.getByTestId('quick-move-task-task-009').selectOption(woche2Id)
+    await expect(woche2Col.getByTestId('trip-card-task-009')).toBeVisible()
 
-    await page.getByTestId(`delete-arrival-stage-col-${woche2Id}`).click()
-    await page.getByTestId('delete-stage-target').selectOption('tag-1-einzug')
+    await page.getByTestId(`delete-trip-stage-col-${woche2Id}`).click()
+    await page.getByTestId('delete-stage-target').selectOption('tag-2-sonntag')
     await page.getByTestId('confirm-delete-stage').click()
-    await expect(page.locator('[data-testid^="ankunft-board-col-"]')).toHaveCount(3)
-    await expect(
-      page.getByTestId('ankunft-board-col-tag-1-einzug').getByTestId('ankunft-card-task-008'),
-    ).toBeVisible()
+    await expect(page.locator('[data-testid^="trip-board-col-"]')).toHaveCount(4)
 
-    // Fokus-Ansicht auf Ankunft
-    await page.getByTestId('ankunft-view-focus').click()
-    await expect(page.locator('[data-testid^="plan-task-"]')).toHaveCount(5)
-    await page.getByTestId('desktop-stage-tag-2-sonntag').click()
-    await expect(page.locator('[data-testid^="plan-task-"]')).toHaveCount(3)
-    await page.getByTestId('desktop-stage-woche-1').click()
-    await expect(page.locator('[data-testid^="plan-task-"]')).toHaveCount(3)
+    // Einkaufsliste (Gesamtüberblick): Artikel unzugeordnet loggen -> Guard warnt -> zuordnen -> grün
+    await page.getByTestId('fahrplan-tab-einkauf').click()
+    await expect(page.getByTestId('shopping-catalog')).toBeVisible()
+    await page.getByTestId('catalog-quick-add-name').fill('Spülbürste')
+    await page.getByTestId('catalog-quick-add-store').fill('Normal')
+    await page.getByTestId('catalog-quick-add-stage').selectOption('unassigned')
+    await page.getByTestId('catalog-quick-add-submit').click()
 
-    // Fixiert-Modus erzwingt Fokus-Ansicht ohne Board-/Struktur-Controls
-    await page.getByTestId('desktop-lock-toggle').click()
-    await expect(page.getByTestId('ankunft-board')).toHaveCount(0)
-    await expect(page.getByTestId('manage-arrival-stages-btn')).toHaveCount(0)
-    await page.locator('aside nav button', { hasText: 'Einkaufen' }).click()
-    await expect(page.getByTestId('shopping-board')).toHaveCount(0)
-    await expect(page.getByTestId('manage-shopping-phases-btn')).toHaveCount(0)
-    await expect(page.getByTestId('manage-stores-btn')).toHaveCount(0)
+    const spuelRow = page.locator('[data-testid^="catalog-item-"]', { hasText: 'Spülbürste' })
+    const spuelId = ((await spuelRow.getAttribute('data-testid')) ?? '').replace(
+      'catalog-item-',
+      '',
+    )
 
-    // Im fixierten Modus bleibt die schreibgeschützte Timeline erreichbar (ohne Edit-Controls)
-    await page.getByTestId('shopping-view-timeline').click()
-    await expect(page.getByTestId('shopping-timeline')).toBeVisible()
-    await expect(page.locator('[data-testid^="timeline-edit-store-"]')).toHaveCount(0)
-    await expect(page.getByTestId('timeline-edit-phase-window')).toHaveCount(0)
+    await page.getByTestId('fahrplan-tab-ablauf').click()
+    await expect(page.getByTestId('shopping-coverage-banner')).toContainText(
+      '1 Artikel noch keinem Stopp zugeordnet',
+    )
 
-    // Entsperren, um Öffnungszeiten-Bearbeitung & Timeline-Interaktion zu testen
-    await page.getByTestId('desktop-lock-toggle').click()
-    await page.getByRole('dialog').getByRole('button', { name: 'Zum Bearbeiten entsperren' }).click()
-    await page.getByTestId('shopping-view-timeline').click()
-    await expect(page.getByTestId('shopping-timeline')).toBeVisible()
-    await expect(page.getByTestId('timeline-store-IKEA Furuset')).toContainText('10:00–11:40')
-    await expect(page.getByTestId('timeline-store-IKEA Furuset')).toContainText('1 Std. 40 Min.')
-    await expect(page.getByTestId('timeline-store-Supermarkt')).toContainText('09:00–11:40')
-    await expect(page.getByTestId('timeline-store-Supermarkt')).toContainText('2 Std. 40 Min.')
+    await page.getByTestId('fahrplan-tab-einkauf').click()
+    await page.getByTestId(`catalog-assign-stage-${spuelId}`).selectOption('tag-1-einzug')
+    await page.getByTestId('fahrplan-tab-ablauf').click()
+    await expect(page.getByTestId('shopping-coverage-banner')).toContainText(
+      'Alle 19 Einkaufsartikel sind in Stopps eingeplant.',
+    )
 
-    // Sonntag: alle 3 Phase-A-Läden geschlossen
+    // Öffnungszeiten-Check Modal (C2 Timeline)
+    await page.getByTestId('open-timeline-btn').click()
+    await expect(page.getByTestId('trip-timeline-modal')).toBeVisible()
+    await expect(page.getByTestId('timeline-store-IKEA Furuset')).toContainText('10:00–18:00')
     await page.getByTestId('timeline-day-su').click()
     await expect(page.getByTestId('timeline-store-IKEA Furuset')).toContainText('Geschlossen')
-    await expect(page.getByTestId('timeline-store-Normal')).toContainText('Geschlossen')
-    await expect(page.getByTestId('timeline-store-Supermarkt')).toContainText('Geschlossen')
-
-    // Samstag: IKEA Furuset ab 11:00 -> nur 40 Min. (< 60 Min. Dauer) => "Zeit knapp"
     await page.getByTestId('timeline-day-sa').click()
     await page.getByTestId('timeline-edit-store-IKEA Furuset').click()
     await page.getByTestId('store-day-sa-open').fill('11:00')
     await page.getByTestId('store-modal-submit').click()
-    await expect(page.getByTestId('timeline-store-IKEA Furuset')).toContainText('11:00–11:40')
-    await expect(page.getByTestId('timeline-store-IKEA Furuset')).toContainText('40 Min.')
-    await expect(page.getByTestId('timeline-store-IKEA Furuset')).toContainText('Zeit knapp')
+    await expect(page.getByTestId('timeline-store-IKEA Furuset')).toContainText('11:00–18:00')
+    await page.getByTestId('trip-timeline-modal').getByRole('button', { name: 'Schließen' }).first().click()
+    await expect(page.getByTestId('trip-timeline-modal')).toHaveCount(0)
+
+    // Fixierter Modus: lineare Schritt-Ansicht ohne CRUD-Controls
+    await page.getByTestId('desktop-lock-toggle').click()
+    await expect(page.getByTestId('trip-board')).toHaveCount(0)
+    await expect(page.getByTestId('trip-step-view')).toBeVisible()
+    await expect(page.getByTestId('manage-trip-stages-btn')).toHaveCount(0)
+    await expect(page.getByTestId('manage-stores-btn')).toHaveCount(0)
+
+    // Im fixierten Modus öffnet Klick auf Supermarkt-Stopp das read-only Sheet
+    await page.getByTestId('open-stop-task-004').click()
+    const lockedSheet = page.getByTestId('store-stop-sheet')
+    await expect(lockedSheet).toBeVisible()
+    await expect(lockedSheet.getByTestId('stop-sheet-quick-add-name')).toHaveCount(0)
+    await lockedSheet.getByTestId('stop-sheet-item-shop-009').locator('button').first().click()
+    await lockedSheet.getByTestId('store-stop-sheet-close').click()
+    await expect(page.getByTestId('trip-step-task-004')).toContainText('1/2 Artikel')
 
     // Rechtliches-Modal: Impressum, Datenschutz & Lizenzen prüfen
     await page.getByTestId('legal-link-impressum').click()
@@ -454,8 +416,8 @@ test.describe('Mobile (390×844)', () => {
     await page.getByTestId('packing-mode-return').click()
     await expect(page.getByTestId('packing-mode-return')).toContainText('0/36')
 
-    // Alle 4 Phasen ohne horizontalen Overflow
-    for (const label of ['Vorab', 'Packen', 'Einkaufen', 'Ankunft']) {
+    // Alle 3 Phasen ohne horizontalen Overflow
+    for (const label of ['Vorab', 'Packen', 'Fahrplan']) {
       await page.locator('nav[aria-label="Phasen-Navigation"] button', { hasText: label }).click()
       const ok = await page.evaluate(
         () => document.documentElement.scrollWidth <= window.innerWidth,
@@ -465,43 +427,48 @@ test.describe('Mobile (390×844)', () => {
     expect(errors).toEqual([])
   })
 
-  test('Laden-Modus (IKEA Furuset) & Working-Cache-Persistenz', async ({ page }) => {
+  test('Fahrplan Laden-Stopp-Sheet (IKEA Furuset), Öffnungszeiten & Working-Cache', async ({
+    page,
+  }) => {
     await page.goto('/', { waitUntil: 'networkidle' })
-    await page.locator('nav[aria-label="Phasen-Navigation"] button', { hasText: 'Einkaufen' }).click()
-    await page.getByTestId('mobile-store-chip-IKEA Furuset').click()
-    await expect(page.locator('[data-testid^="shopping-item-"]')).toHaveCount(6)
-    await expect(page.getByTestId('shopping-group-IKEA Furuset')).toContainText('Steckdosenleiste')
+    await page.locator('nav[aria-label="Phasen-Navigation"] button', { hasText: 'Fahrplan' }).click()
+    await expect(page.getByTestId('trip-step-view')).toBeVisible()
 
-    await page.getByTestId('shopping-item-shop-006').locator('button').first().click()
-    await expect(page.getByTestId('shopping-item-shop-006').locator('button').first()).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    )
+    // Tipp auf IKEA Furuset Stopp öffnet fokussiertes Laden-Sheet
+    await page.getByTestId('trip-step-task-005').getByTestId('open-stop-task-005').click()
+    const sheet = page.getByTestId('store-stop-sheet')
+    await expect(sheet).toBeVisible()
+    await expect(sheet.locator('[data-testid^="stop-sheet-item-"]')).toHaveCount(6)
+    await expect(sheet).toContainText('Steckdosenleiste')
 
-    // Mobile Timeline ("Zeiten") ohne horizontalen Overflow prüfen
-    await page.getByTestId('mobile-shopping-view-timeline').click()
+    await sheet.getByTestId('stop-sheet-item-shop-006').locator('button').first().click()
+    await expect(
+      sheet.getByTestId('stop-sheet-item-shop-006').locator('button').first(),
+    ).toHaveAttribute('aria-pressed', 'true')
+    await sheet.getByTestId('store-stop-sheet-close').click()
+    await expect(page.getByTestId('trip-step-task-005')).toContainText('1/6 Artikel')
+
+    // Mobile Öffnungszeiten-Modal ohne horizontalen Overflow
+    await page.getByTestId('open-timeline-btn').click()
     await expect(page.getByTestId('mobile-shopping-timeline')).toBeVisible()
-    await expect(page.getByTestId('mobile-timeline-store-IKEA Furuset')).toBeVisible()
-    await expect(page.getByTestId('mobile-timeline-store-Normal')).toBeVisible()
-    await expect(page.getByTestId('mobile-timeline-store-Supermarkt')).toBeVisible()
     const timelineNoOverflow = await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth,
     )
     expect(timelineNoOverflow, 'Horizontaler Overflow in mobiler Timeline').toBe(true)
-
     await page.getByTestId('timeline-day-su').click()
     await expect(page.getByTestId('mobile-timeline-store-IKEA Furuset')).toContainText(
       'Geschlossen',
     )
-    await page.getByTestId('mobile-shopping-view-focus').click()
+    await page.getByTestId('trip-timeline-modal').getByRole('button', { name: 'Schließen' }).first().click()
 
-    // Reload -> Working-Cache bewahrt Haken
+    // Reload -> Working-Cache bewahrt Haken im Stopp-Sheet
     await page.reload({ waitUntil: 'networkidle' })
-    await page.locator('nav[aria-label="Phasen-Navigation"] button', { hasText: 'Einkaufen' }).click()
-    await expect(page.getByTestId('shopping-item-shop-006').locator('button').first()).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    )
+    await page.locator('nav[aria-label="Phasen-Navigation"] button', { hasText: 'Fahrplan' }).click()
+    await expect(page.getByTestId('trip-step-task-005')).toContainText('1/6 Artikel')
+    await page.getByTestId('trip-step-task-005').getByTestId('open-stop-task-005').click()
+    await expect(
+      page.getByTestId('store-stop-sheet').getByTestId('stop-sheet-item-shop-006').locator('button').first(),
+    ).toHaveAttribute('aria-pressed', 'true')
   })
 
   test('PWA Offline-Modus (Service Worker Precache inkl. default-plan.json)', async ({

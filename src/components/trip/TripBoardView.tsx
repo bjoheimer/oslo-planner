@@ -4,45 +4,61 @@ import {
   ArrowLeft,
   ArrowRight,
   Check,
+  ChevronRight,
   Clock,
   GripVertical,
   Pencil,
   Plus,
+  Store,
   Trash2,
 } from 'lucide-react'
-import type { ArrivalStageConfig, PlanTask } from '../../types.ts'
+import { WEEKDAY_LABELS } from '../../types.ts'
+import type {
+  PlanTask,
+  ShoppingItem,
+  StoreLocation,
+  TripStage,
+} from '../../types.ts'
+import { evaluateStoreForDay, findStoreByName } from '../../utils/storeHours.ts'
+import { getLinkedShoppingItems, isTaskEffectivelyDone } from '../../utils/tripSync.ts'
 
-interface AnkunftBoardViewProps {
-  stages: ArrivalStageConfig[]
+interface TripBoardViewProps {
+  stages: TripStage[]
   tasks: PlanTask[]
-  allTasksByStage: Record<string, { done: number; total: number; percent: number }>
+  shoppingItems: ShoppingItem[]
+  stores: StoreLocation[]
   hideCompleted: boolean
   onToggleTask: (id: string) => void
+  onOpenStop: (task: PlanTask) => void
   onMoveTask: (id: string, targetStageId: string) => void
   onEditTask: (task: PlanTask) => void
   onDeleteTask: (id: string) => void
   onQuickAddTask: (stageId: string, title: string, timeWindow: string) => void
-  onEditStage: (stage: ArrivalStageConfig) => void
-  onDeleteStage: (stage: ArrivalStageConfig) => void
+  onOpenAddStop: (stageId: string) => void
+  onEditStage: (stage: TripStage) => void
+  onDeleteStage: (stage: TripStage) => void
   onReorderStage: (id: string, direction: 'up' | 'down') => void
   onAddStage: () => void
 }
 
-export function AnkunftBoardView({
+export function TripBoardView({
   stages,
   tasks,
-  allTasksByStage,
+  shoppingItems,
+  stores,
   hideCompleted,
   onToggleTask,
+  onOpenStop,
   onMoveTask,
   onEditTask,
   onDeleteTask,
   onQuickAddTask,
+  onOpenAddStop,
   onEditStage,
   onDeleteStage,
   onReorderStage,
   onAddStage,
-}: AnkunftBoardViewProps) {
+}: TripBoardViewProps) {
   const [draggingId, setDraggingId] = useState<string | null>(null)
   const [dropTargetStageId, setDropTargetStageId] = useState<string | null>(null)
   const [draftByStage, setDraftByStage] = useState<
@@ -99,23 +115,31 @@ export function AnkunftBoardView({
 
   return (
     <div
-      data-testid="ankunft-board"
+      data-testid="trip-board"
       className="flex items-start gap-4 overflow-x-auto pb-4"
     >
       {stages.map((stage, stageIndex) => {
-        const stageTasks = tasks.filter((task) => task.stage === stage.id)
-        const stats = allTasksByStage[stage.id] ?? { done: 0, total: 0, percent: 0 }
+        const allStageTasks = tasks.filter((task) => task.stage === stage.id)
+        const doneCount = allStageTasks.filter((t) =>
+          isTaskEffectivelyDone(t, shoppingItems),
+        ).length
+        const totalCount = allStageTasks.length
+        const pct = totalCount > 0 ? Math.round((doneCount / totalCount) * 100) : 0
+        const visibleTasks = hideCompleted
+          ? allStageTasks.filter((t) => !isTaskEffectivelyDone(t, shoppingItems))
+          : allStageTasks
+
         const isDropTarget = dropTargetStageId === stage.id
         const draft = draftByStage[stage.id] ?? { timeWindow: '', title: '' }
 
         return (
           <section
             key={stage.id}
-            data-testid={`ankunft-board-col-${stage.id}`}
+            data-testid={`trip-board-col-${stage.id}`}
             onDragOver={(e) => handleColumnDragOver(e, stage.id)}
             onDragLeave={(e) => handleColumnDragLeave(e, stage.id)}
             onDrop={(e) => handleColumnDrop(e, stage.id)}
-            className={`flex w-[336px] shrink-0 flex-col overflow-hidden rounded-xl border bg-[var(--bg-subtle)]/55 transition-shadow lg:max-h-[calc(100vh-270px)] ${
+            className={`flex w-[336px] shrink-0 flex-col overflow-hidden rounded-xl border bg-[var(--bg-subtle)]/55 transition-shadow lg:max-h-[calc(100vh-285px)] ${
               isDropTarget
                 ? 'border-[var(--accent-plan)] ring-2 ring-[var(--accent-plan)]/40'
                 : 'border-[var(--border-hairline)]'
@@ -140,20 +164,14 @@ export function AnkunftBoardView({
                   </p>
                 </div>
                 <span className="shrink-0 tabular-nums text-xs font-semibold text-[var(--ink-secondary)]">
-                  {stats.done}/{stats.total}
+                  {doneCount}/{totalCount}
                 </span>
               </div>
-
-              {stage.hint && (
-                <p className="mt-1.5 line-clamp-2 text-[11px] leading-relaxed text-[var(--ink-secondary)]">
-                  {stage.hint}
-                </p>
-              )}
 
               <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[var(--bg-subtle)]">
                 <div
                   className="h-full rounded-full bg-[var(--accent-plan)] transition-all"
-                  style={{ width: `${stats.percent}%` }}
+                  style={{ width: `${pct}%` }}
                 />
               </div>
 
@@ -182,7 +200,7 @@ export function AnkunftBoardView({
                 <div className="flex items-center gap-0.5">
                   <button
                     type="button"
-                    data-testid={`edit-arrival-stage-col-${stage.id}`}
+                    data-testid={`edit-trip-stage-col-${stage.id}`}
                     onClick={() => onEditStage(stage)}
                     aria-label={`${stage.shortLabel} bearbeiten`}
                     className="flex h-7 w-7 items-center justify-center rounded text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)]"
@@ -191,7 +209,7 @@ export function AnkunftBoardView({
                   </button>
                   <button
                     type="button"
-                    data-testid={`delete-arrival-stage-col-${stage.id}`}
+                    data-testid={`delete-trip-stage-col-${stage.id}`}
                     disabled={stages.length <= 1}
                     onClick={() => onDeleteStage(stage)}
                     aria-label={`${stage.shortLabel} löschen`}
@@ -203,27 +221,45 @@ export function AnkunftBoardView({
               </div>
             </header>
 
-            {/* Scrollable Task List */}
+            {/* Scrollable Step List */}
             <div className="flex-1 space-y-2 overflow-y-auto p-2.5">
-              {stageTasks.length === 0 ? (
+              {visibleTasks.length === 0 ? (
                 <div className="rounded-lg border border-dashed border-[var(--border-hairline)] bg-[var(--bg-surface)]/50 px-3 py-5 text-center text-xs text-[var(--ink-secondary)]">
-                  {hideCompleted && stats.total > 0
-                    ? `Alle Aufgaben für ${stage.shortLabel} erledigt.`
-                    : 'Aufgaben hierher ziehen oder unten ergänzen.'}
+                  {hideCompleted && totalCount > 0
+                    ? `Alle Schritte in ${stage.shortLabel} erledigt.`
+                    : 'Schritte hierher ziehen oder unten ergänzen.'}
                 </div>
               ) : (
-                stageTasks.map((task) => {
+                visibleTasks.map((task) => {
                   const isDragging = draggingId === task.id
+                  const isStoreStop = Boolean(task.linkedStore)
+                  const linkedItems = getLinkedShoppingItems(task, shoppingItems)
+                  const linkedDone = linkedItems.filter((i) => i.bought).length
+                  const effectivelyDone = isTaskEffectivelyDone(task, shoppingItems)
+                  const storeMeta = task.linkedStore
+                    ? findStoreByName(stores, task.linkedStore)
+                    : undefined
+                  const day = stage.plannedDay ?? 'sa'
+                  const dayEval = task.linkedStore
+                    ? evaluateStoreForDay(storeMeta, day)
+                    : null
+
                   return (
                     <article
                       key={task.id}
-                      data-testid={`ankunft-card-${task.id}`}
+                      data-testid={`trip-card-${task.id}`}
                       draggable
                       onDragStart={(e) => handleDragStart(e, task.id)}
                       onDragEnd={handleDragEnd}
-                      className={`group/card rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-2.5 shadow-xs transition-all ${
+                      className={`group/card rounded-lg border p-2.5 shadow-xs transition-all ${
                         isDragging ? 'opacity-45 ring-2 ring-[var(--accent-plan)]' : ''
-                      } ${task.done ? 'bg-[var(--bg-canvas)]/75' : ''}`}
+                      } ${
+                        effectivelyDone
+                          ? 'border-[var(--border-hairline)] bg-[var(--bg-canvas)]/75'
+                          : isStoreStop
+                            ? 'border-[var(--accent-plan)]/30 bg-[var(--bg-surface)]'
+                            : 'border-[var(--border-hairline)] bg-[var(--bg-surface)]'
+                      }`}
                     >
                       <div className="flex items-start gap-2">
                         <span
@@ -233,52 +269,129 @@ export function AnkunftBoardView({
                           <GripVertical className="h-3.5 w-3.5" />
                         </span>
 
-                        <button
-                          type="button"
-                          onClick={() => onToggleTask(task.id)}
-                          aria-pressed={task.done}
-                          aria-label={
-                            task.done
-                              ? `${task.title} als offen markieren`
-                              : `${task.title} als erledigt markieren`
-                          }
-                          className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded border-2 transition-colors ${
-                            task.done
-                              ? 'border-[var(--accent-lock)] bg-[var(--accent-lock)] text-white'
-                              : 'border-[var(--ink-secondary)]/55 bg-[var(--bg-surface)] hover:border-[var(--accent-plan)]'
-                          }`}
-                        >
-                          {task.done && <Check className="h-3.5 w-3.5 stroke-[3]" />}
-                        </button>
-
-                        <div className="min-w-0 flex-1">
-                          {task.timeWindow && (
-                            <span className="mb-1 inline-flex items-center gap-1 rounded bg-[var(--accent-plan-tint)] px-1.5 py-0.5 tabular-nums text-[11px] font-semibold text-[var(--accent-plan)]">
-                              <Clock className="h-3 w-3 shrink-0" aria-hidden="true" />
-                              {task.timeWindow}
-                            </span>
-                          )}
-                          <p
-                            className={`text-sm leading-snug font-semibold ${
-                              task.done
-                                ? 'text-[var(--ink-secondary)] line-through'
-                                : 'text-[var(--ink-primary)]'
-                            }`}
+                        {isStoreStop ? (
+                          <button
+                            type="button"
+                            data-testid={`open-stop-${task.id}`}
+                            onClick={() => onOpenStop(task)}
+                            className="flex min-w-0 flex-1 items-start gap-2 text-left"
                           >
-                            {task.title}
-                          </p>
-                          {task.note && (
-                            <p className="mt-1 text-xs leading-relaxed text-[var(--ink-secondary)]">
-                              {task.note}
-                            </p>
-                          )}
-                        </div>
+                            <span
+                              className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md ${
+                                effectivelyDone
+                                  ? 'bg-[var(--accent-lock)] text-white'
+                                  : 'bg-[var(--accent-plan-tint)] text-[var(--accent-plan)]'
+                              }`}
+                              aria-hidden="true"
+                            >
+                              {effectivelyDone ? (
+                                <Check className="h-3.5 w-3.5 stroke-[3]" />
+                              ) : (
+                                <Store className="h-3.5 w-3.5" />
+                              )}
+                            </span>
+
+                            <span className="min-w-0 flex-1">
+                              <span className="mb-1 flex flex-wrap items-center gap-1">
+                                {task.timeWindow && (
+                                  <span className="inline-flex items-center gap-1 rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 tabular-nums text-[11px] font-semibold text-[var(--ink-secondary)]">
+                                    <Clock className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                    {task.timeWindow}
+                                  </span>
+                                )}
+                                <span
+                                  className={`rounded-full px-1.5 py-0.5 tabular-nums text-[11px] font-semibold ${
+                                    effectivelyDone
+                                      ? 'bg-[var(--accent-lock-tint)] text-[var(--accent-lock)]'
+                                      : 'bg-[var(--accent-plan-tint)] text-[var(--accent-plan)]'
+                                  }`}
+                                >
+                                  {linkedDone}/{linkedItems.length} Artikel
+                                </span>
+                              </span>
+
+                              <span
+                                className={`block text-sm leading-snug font-semibold ${
+                                  effectivelyDone
+                                    ? 'text-[var(--ink-secondary)] line-through'
+                                    : 'text-[var(--ink-primary)]'
+                                }`}
+                              >
+                                {task.title}
+                              </span>
+
+                              <span className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
+                                <span className="font-medium text-[var(--accent-plan)]">
+                                  {task.linkedStore}
+                                </span>
+                                {dayEval?.status === 'closed-day' && (
+                                  <span className="rounded bg-[var(--signal-danger-tint)] px-1.5 py-0.5 font-semibold text-[var(--signal-danger)]">
+                                    {WEEKDAY_LABELS[day]} zu
+                                  </span>
+                                )}
+                                {dayEval?.range && (
+                                  <span className="tabular-nums text-[var(--ink-secondary)]">
+                                    {WEEKDAY_LABELS[day]} {dayEval.range.open}–{dayEval.range.close}
+                                  </span>
+                                )}
+                              </span>
+                            </span>
+
+                            <ChevronRight
+                              className="mt-1 h-4 w-4 shrink-0 text-[var(--ink-secondary)]"
+                              aria-hidden="true"
+                            />
+                          </button>
+                        ) : (
+                          <div className="flex min-w-0 flex-1 items-start gap-2">
+                            <button
+                              type="button"
+                              onClick={() => onToggleTask(task.id)}
+                              aria-pressed={effectivelyDone}
+                              aria-label={
+                                effectivelyDone
+                                  ? `${task.title} als offen markieren`
+                                  : `${task.title} als erledigt markieren`
+                              }
+                              className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded border-2 transition-colors ${
+                                effectivelyDone
+                                  ? 'border-[var(--accent-lock)] bg-[var(--accent-lock)] text-white'
+                                  : 'border-[var(--ink-secondary)]/55 bg-[var(--bg-surface)] hover:border-[var(--accent-plan)]'
+                              }`}
+                            >
+                              {effectivelyDone && <Check className="h-3.5 w-3.5 stroke-[3]" />}
+                            </button>
+
+                            <div className="min-w-0 flex-1">
+                              {task.timeWindow && (
+                                <span className="mb-1 inline-flex items-center gap-1 rounded bg-[var(--accent-plan-tint)] px-1.5 py-0.5 tabular-nums text-[11px] font-semibold text-[var(--accent-plan)]">
+                                  <Clock className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                  {task.timeWindow}
+                                </span>
+                              )}
+                              <p
+                                className={`text-sm leading-snug font-semibold ${
+                                  effectivelyDone
+                                    ? 'text-[var(--ink-secondary)] line-through'
+                                    : 'text-[var(--ink-primary)]'
+                                }`}
+                              >
+                                {task.title}
+                              </p>
+                              {task.note && (
+                                <p className="mt-1 text-xs leading-relaxed text-[var(--ink-secondary)]">
+                                  {task.note}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                        )}
                       </div>
 
                       {/* Ruhige Aktionszeile */}
                       <div className="mt-2 flex items-center justify-between gap-1.5 border-t border-[var(--border-hairline)]/60 pt-2 transition-opacity lg:opacity-65 lg:group-hover/card:opacity-100 lg:focus-within:opacity-100">
                         <select
-                          aria-label={`${task.title} in anderen Abschnitt verschieben`}
+                          aria-label={`${task.title} in andere Etappe verschieben`}
                           data-testid={`quick-move-task-${task.id}`}
                           value={task.stage}
                           onChange={(e) => onMoveTask(task.id, e.target.value)}
@@ -315,31 +428,42 @@ export function AnkunftBoardView({
               )}
             </div>
 
-            {/* Sticky Footer Inline Quick-Add */}
+            {/* Sticky Footer Inline Quick-Add + Laden-Stopp */}
             <form
               onSubmit={(e) => handleQuickAddSubmit(e, stage.id)}
               className="shrink-0 space-y-1.5 border-t border-[var(--border-hairline)] bg-[var(--bg-surface)] p-2.5"
             >
-              <input
-                type="text"
-                value={draft.timeWindow}
-                onChange={(e) =>
-                  setDraftByStage((prev) => ({
-                    ...prev,
-                    [stage.id]: {
-                      timeWindow: e.target.value,
-                      title: prev[stage.id]?.title ?? '',
-                    },
-                  }))
-                }
-                placeholder="Zeit (optional, z. B. 14:00)"
-                aria-label={`Zeitfenster für ${stage.shortLabel}`}
-                className="h-7 w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-2.5 tabular-nums text-[11px] text-[var(--ink-primary)] placeholder:text-[var(--ink-secondary)]"
-              />
               <div className="flex gap-1.5">
                 <input
                   type="text"
-                  data-testid={`board-ankunft-quick-add-${stage.id}`}
+                  value={draft.timeWindow}
+                  onChange={(e) =>
+                    setDraftByStage((prev) => ({
+                      ...prev,
+                      [stage.id]: {
+                        timeWindow: e.target.value,
+                        title: prev[stage.id]?.title ?? '',
+                      },
+                    }))
+                  }
+                  placeholder="Zeit (z. B. 14:00)"
+                  aria-label={`Zeitfenster für ${stage.shortLabel}`}
+                  className="h-7 w-[112px] shrink-0 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-2 tabular-nums text-[11px] text-[var(--ink-primary)] placeholder:text-[var(--ink-secondary)]"
+                />
+                <button
+                  type="button"
+                  data-testid={`board-add-stop-${stage.id}`}
+                  onClick={() => onOpenAddStop(stage.id)}
+                  className="inline-flex h-7 flex-1 items-center justify-center gap-1 rounded-md border border-[var(--accent-plan)]/35 bg-[var(--accent-plan-tint)]/75 px-2 text-[11px] font-semibold text-[var(--accent-plan)] transition-colors hover:bg-[var(--accent-plan-tint)]"
+                >
+                  <Store className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  + Laden-Stopp
+                </button>
+              </div>
+              <div className="flex gap-1.5">
+                <input
+                  type="text"
+                  data-testid={`board-trip-quick-add-${stage.id}`}
                   value={draft.title}
                   onChange={(e) =>
                     setDraftByStage((prev) => ({
@@ -350,14 +474,14 @@ export function AnkunftBoardView({
                       },
                     }))
                   }
-                  placeholder="+ Aufgabe…"
-                  aria-label={`Neue Aufgabe für ${stage.shortLabel}`}
+                  placeholder="+ Schritt / Aufgabe…"
+                  aria-label={`Neuer Schritt für ${stage.shortLabel}`}
                   className="h-8 min-w-0 flex-1 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-2.5 text-xs text-[var(--ink-primary)] placeholder:text-[var(--ink-secondary)]"
                 />
                 <button
                   type="submit"
                   disabled={!draft.title.trim()}
-                  aria-label={`Aufgabe zu ${stage.shortLabel} hinzufügen`}
+                  aria-label={`Schritt zu ${stage.shortLabel} hinzufügen`}
                   className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-[var(--accent-plan)] text-white transition-colors hover:bg-[var(--accent-plan-hover)] disabled:opacity-45"
                 >
                   <Plus className="h-4 w-4" aria-hidden="true" />
@@ -368,15 +492,15 @@ export function AnkunftBoardView({
         )
       })}
 
-      {/* Spalte für neuen Abschnitt */}
+      {/* Spalte für neue Etappe */}
       <button
         type="button"
-        data-testid="board-add-arrival-stage-btn"
+        data-testid="board-add-trip-stage-btn"
         onClick={onAddStage}
         className="flex min-h-[120px] w-[240px] shrink-0 flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-[var(--border-hairline)] bg-[var(--bg-surface)]/45 px-4 py-6 text-sm font-medium text-[var(--ink-secondary)] transition-colors hover:border-[var(--accent-plan)] hover:bg-[var(--accent-plan-tint)]/40 hover:text-[var(--accent-plan)]"
       >
         <Plus className="h-5 w-5" aria-hidden="true" />
-        Neuer Abschnitt
+        Neue Etappe
       </button>
     </div>
   )

@@ -1,9 +1,4 @@
-import type {
-  ShoppingPhaseConfig,
-  StoreLocation,
-  TimeRange,
-  Weekday,
-} from '../types.ts'
+import type { StoreLocation, TimeRange, TripStage, Weekday } from '../types.ts'
 import { WEEKDAYS } from '../types.ts'
 
 const STRICT_TIME_RE = /^(\d{2}):(\d{2})$/
@@ -207,7 +202,7 @@ export interface PhaseTimelineResult {
 }
 
 export function computePhaseTimeline(params: {
-  phase: ShoppingPhaseConfig
+  phase: TripStage
   day: Weekday
   storeNames: string[]
   stores: StoreLocation[]

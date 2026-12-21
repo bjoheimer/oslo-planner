@@ -1,14 +1,13 @@
 import {
   CONTAINER_CATEGORIES,
-  DEFAULT_ARRIVAL_STAGES,
-  DEFAULT_SHOPPING_PHASES,
+  DEFAULT_TRIP_STAGES,
   ITEM_SUB_TYPES,
   PACKING_MODES,
   PACKING_PURPOSES,
+  UNASSIGNED_SHOPPING_STAGE,
   WEEKDAYS,
 } from '../types.ts'
 import type {
-  ArrivalStageConfig,
   Container,
   FileSystemFileHandleLike,
   ImportConflictReason,
@@ -17,9 +16,9 @@ import type {
   PlanValidationResult,
   PortablePlanFile,
   ShoppingItem,
-  ShoppingPhaseConfig,
   StoreLocation,
   TimeRange,
+  TripStage,
   Weekday,
   WorkingCacheRecord,
 } from '../types.ts'
@@ -289,94 +288,175 @@ export function validatePortablePlanFile(input: unknown): PlanValidationResult {
     })
   }
 
-  const shoppingPhases: ShoppingPhaseConfig[] = []
-  const shoppingPhaseIds = new Set<string>()
-  if (input.shoppingPhases === undefined) {
-    for (const phase of DEFAULT_SHOPPING_PHASES) {
-      shoppingPhases.push({ ...phase })
-      shoppingPhaseIds.add(phase.id)
-    }
-  } else if (!Array.isArray(input.shoppingPhases) || input.shoppingPhases.length === 0) {
-    errors.push('Optionales Feld "shoppingPhases" muss ein nicht-leeres Array sein.')
-  } else {
-    input.shoppingPhases.forEach((raw, index) => {
-      const prefix = `shoppingPhases[${index}]`
-      if (!isRecord(raw)) {
-        errors.push(`${prefix} ist kein Objekt.`)
-        return
-      }
-      if (!isNonEmptyString(raw.id)) {
-        errors.push(`${prefix}.id fehlt oder ist leer.`)
-        return
-      }
-      if (shoppingPhaseIds.has(raw.id)) {
-        errors.push(`Doppelte Einkaufs-Phasen-ID "${raw.id}".`)
-        return
-      }
-      if (!isNonEmptyString(raw.shortLabel)) {
-        errors.push(`${prefix}.shortLabel fehlt oder ist leer.`)
-        return
-      }
-      if (!isNonEmptyString(raw.title)) {
-        errors.push(`${prefix}.title fehlt oder ist leer.`)
-        return
-      }
-      if (raw.subtitle !== undefined && typeof raw.subtitle !== 'string') {
-        errors.push(`${prefix}.subtitle muss ein String sein.`)
-        return
-      }
-      if (raw.hint !== undefined && typeof raw.hint !== 'string') {
-        errors.push(`${prefix}.hint muss ein String sein.`)
-        return
-      }
-      if (typeof raw.order !== 'number' || !Number.isFinite(raw.order)) {
-        errors.push(`${prefix}.order muss eine Zahl sein.`)
-        return
-      }
+  const tripStages: TripStage[] = []
+  const tripStageIds = new Set<string>()
+  const legacyPhaseMap = new Map<string, string>()
 
-      if (raw.plannedDay !== undefined && !isOneOf(WEEKDAYS, raw.plannedDay)) {
+  function parseOptionalWindow(
+    raw: Record<string, unknown>,
+    prefix: string,
+  ): { plannedDay?: Weekday; windowStart?: string; windowEnd?: string } | null {
+    let plannedDay: Weekday | undefined
+    if (raw.plannedDay !== undefined) {
+      if (!isOneOf(WEEKDAYS, raw.plannedDay)) {
         errors.push(`${prefix}.plannedDay ist ungültig (${String(raw.plannedDay)}).`)
-        return
+        return null
       }
-      const hasStart = raw.windowStart !== undefined
-      const hasEnd = raw.windowEnd !== undefined
-      if (hasStart !== hasEnd) {
+      plannedDay = raw.plannedDay
+    }
+    const hasStart = raw.windowStart !== undefined
+    const hasEnd = raw.windowEnd !== undefined
+    if (hasStart !== hasEnd) {
+      errors.push(
+        `${prefix}: "windowStart" und "windowEnd" müssen beide angegeben oder beide leer sein.`,
+      )
+      return null
+    }
+    if (hasStart && hasEnd) {
+      if (typeof raw.windowStart !== 'string' || typeof raw.windowEnd !== 'string') {
+        errors.push(`${prefix}.windowStart / windowEnd müssen Strings im Format HH:MM sein.`)
+        return null
+      }
+      const s = parseTimeToMinutes(raw.windowStart)
+      const e = parseTimeToMinutes(raw.windowEnd)
+      if (s === null || e === null || e <= s) {
         errors.push(
-          `${prefix}: "windowStart" und "windowEnd" müssen beide angegeben oder beide leer sein.`,
+          `${prefix}: Ungültiges Zeitfenster (${raw.windowStart}–${raw.windowEnd}). Erwartet HH:MM mit Ende > Start.`,
         )
-        return
+        return null
       }
-      if (hasStart && hasEnd) {
-        if (typeof raw.windowStart !== 'string' || typeof raw.windowEnd !== 'string') {
-          errors.push(`${prefix}.windowStart / windowEnd müssen Strings im Format HH:MM sein.`)
-          return
-        }
-        const s = parseTimeToMinutes(raw.windowStart)
-        const e = parseTimeToMinutes(raw.windowEnd)
-        if (s === null || e === null || e <= s) {
-          errors.push(
-            `${prefix}: Ungültiges Zeitfenster (${raw.windowStart}–${raw.windowEnd}). Erwartet HH:MM mit Ende > Start.`,
-          )
-          return
-        }
-      }
+      return { plannedDay, windowStart: raw.windowStart, windowEnd: raw.windowEnd }
+    }
+    return { plannedDay }
+  }
 
-      shoppingPhaseIds.add(raw.id)
-      const entry: ShoppingPhaseConfig = {
-        id: raw.id,
-        shortLabel: raw.shortLabel,
-        title: raw.title,
-        order: raw.order,
+  function pushTripStageRaw(raw: unknown, prefix: string, allowSubtitleAsDate = false) {
+    if (!isRecord(raw)) {
+      errors.push(`${prefix} ist kein Objekt.`)
+      return
+    }
+    if (!isNonEmptyString(raw.id)) {
+      errors.push(`${prefix}.id fehlt oder ist leer.`)
+      return
+    }
+    if (raw.id === 'vorab' || raw.id === UNASSIGNED_SHOPPING_STAGE) {
+      errors.push(`${prefix}.id darf nicht "${raw.id}" sein (reserviert).`)
+      return
+    }
+    if (tripStageIds.has(raw.id)) {
+      errors.push(`Doppelte Etappen-ID "${raw.id}".`)
+      return
+    }
+    if (!isNonEmptyString(raw.shortLabel)) {
+      errors.push(`${prefix}.shortLabel fehlt oder ist leer.`)
+      return
+    }
+    if (!isNonEmptyString(raw.title)) {
+      errors.push(`${prefix}.title fehlt oder ist leer.`)
+      return
+    }
+    if (raw.dateLabel !== undefined && typeof raw.dateLabel !== 'string') {
+      errors.push(`${prefix}.dateLabel muss ein String sein.`)
+      return
+    }
+    if (allowSubtitleAsDate && raw.subtitle !== undefined && typeof raw.subtitle !== 'string') {
+      errors.push(`${prefix}.subtitle muss ein String sein.`)
+      return
+    }
+    if (raw.hint !== undefined && typeof raw.hint !== 'string') {
+      errors.push(`${prefix}.hint muss ein String sein.`)
+      return
+    }
+    if (typeof raw.order !== 'number' || !Number.isFinite(raw.order)) {
+      errors.push(`${prefix}.order muss eine Zahl sein.`)
+      return
+    }
+    const win = parseOptionalWindow(raw, prefix)
+    if (!win) return
+
+    tripStageIds.add(raw.id)
+    const entry: TripStage = {
+      id: raw.id,
+      shortLabel: raw.shortLabel,
+      title: raw.title,
+      order: tripStages.length,
+    }
+    const dateVal =
+      typeof raw.dateLabel === 'string' && raw.dateLabel.trim() !== ''
+        ? raw.dateLabel.trim()
+        : allowSubtitleAsDate && typeof raw.subtitle === 'string' && raw.subtitle.trim() !== ''
+          ? raw.subtitle.trim()
+          : undefined
+    if (dateVal !== undefined) entry.dateLabel = dateVal
+    if (raw.hint !== undefined && raw.hint.trim() !== '') entry.hint = raw.hint.trim()
+    if (win.plannedDay !== undefined) entry.plannedDay = win.plannedDay
+    if (win.windowStart !== undefined && win.windowEnd !== undefined) {
+      entry.windowStart = win.windowStart
+      entry.windowEnd = win.windowEnd
+    }
+    tripStages.push(entry)
+  }
+
+  if (input.tripStages !== undefined) {
+    if (!Array.isArray(input.tripStages) || input.tripStages.length === 0) {
+      errors.push('Optionales Feld "tripStages" muss ein nicht-leeres Array sein.')
+    } else {
+      const sortedRaw = input.tripStages.slice().sort((a, b) => {
+        const ao = isRecord(a) && typeof a.order === 'number' ? a.order : 0
+        const bo = isRecord(b) && typeof b.order === 'number' ? b.order : 0
+        return ao - bo
+      })
+      sortedRaw.forEach((raw, index) => pushTripStageRaw(raw, `tripStages[${index}]`))
+    }
+  } else {
+    // Verlustfreie Auto-Migration aus altem arrivalStages / shoppingPhases-Format
+    if (input.arrivalStages !== undefined) {
+      if (!Array.isArray(input.arrivalStages) || input.arrivalStages.length === 0) {
+        errors.push('Optionales Feld "arrivalStages" muss ein nicht-leeres Array sein.')
+      } else {
+        const sortedRaw = input.arrivalStages.slice().sort((a, b) => {
+          const ao = isRecord(a) && typeof a.order === 'number' ? a.order : 0
+          const bo = isRecord(b) && typeof b.order === 'number' ? b.order : 0
+          return ao - bo
+        })
+        sortedRaw.forEach((raw, index) => pushTripStageRaw(raw, `arrivalStages[${index}]`))
       }
-      if (raw.subtitle !== undefined && raw.subtitle.trim() !== '') entry.subtitle = raw.subtitle
-      if (raw.hint !== undefined && raw.hint.trim() !== '') entry.hint = raw.hint
-      if (raw.plannedDay !== undefined) entry.plannedDay = raw.plannedDay
-      if (typeof raw.windowStart === 'string' && typeof raw.windowEnd === 'string') {
-        entry.windowStart = raw.windowStart
-        entry.windowEnd = raw.windowEnd
+    } else {
+      for (const stage of DEFAULT_TRIP_STAGES) {
+        tripStages.push({ ...stage })
+        tripStageIds.add(stage.id)
       }
-      shoppingPhases.push(entry)
-    })
+    }
+
+    const firstStageId = tripStages[0]?.id ?? 'tag-1-einzug'
+    legacyPhaseMap.set('A-sa-vormittag', tripStageIds.has('tag-1-einzug') ? 'tag-1-einzug' : firstStageId)
+    legacyPhaseMap.set('B-sa-nachmittag', tripStageIds.has('tag-1-einzug') ? 'tag-1-einzug' : firstStageId)
+    legacyPhaseMap.set('C-woche-1', tripStageIds.has('woche-1') ? 'woche-1' : firstStageId)
+    if (!tripStageIds.has('sommer')) {
+      const sommerDefault = DEFAULT_TRIP_STAGES.find((s) => s.id === 'sommer')!
+      tripStages.push({ ...sommerDefault, order: tripStages.length })
+      tripStageIds.add('sommer')
+    }
+    legacyPhaseMap.set('D-sommer', 'sommer')
+
+    if (Array.isArray(input.shoppingPhases)) {
+      const legacyDefaultIds = new Set([
+        'A-sa-vormittag',
+        'B-sa-nachmittag',
+        'C-woche-1',
+        'D-sommer',
+      ])
+      input.shoppingPhases.forEach((raw, index) => {
+        if (
+          isRecord(raw) &&
+          isNonEmptyString(raw.id) &&
+          !legacyDefaultIds.has(raw.id) &&
+          !tripStageIds.has(raw.id)
+        ) {
+          pushTripStageRaw(raw, `shoppingPhases[${index}]`, true)
+        }
+      })
+    }
   }
 
   const stores: StoreLocation[] = []
@@ -522,9 +602,14 @@ export function validatePortablePlanFile(input: unknown): PlanValidationResult {
         errors.push(`${prefix}.name fehlt oder ist leer.`)
         return
       }
-      if (!isNonEmptyString(raw.phase) || !shoppingPhaseIds.has(raw.phase)) {
+      const mappedPhase =
+        isNonEmptyString(raw.phase) ? (legacyPhaseMap.get(raw.phase) ?? raw.phase) : ''
+      if (
+        !isNonEmptyString(mappedPhase) ||
+        (mappedPhase !== UNASSIGNED_SHOPPING_STAGE && !tripStageIds.has(mappedPhase))
+      ) {
         errors.push(
-          `${prefix}.phase ("${String(raw.phase)}") verweist auf keine vorhandene Einkaufs-Phase.`,
+          `${prefix}.phase ("${String(raw.phase)}") verweist auf keine vorhandene Etappe.`,
         )
         return
       }
@@ -545,74 +630,12 @@ export function validatePortablePlanFile(input: unknown): PlanValidationResult {
       const entry: ShoppingItem = {
         id: raw.id,
         name: raw.name,
-        phase: raw.phase,
+        phase: mappedPhase,
         store: raw.store,
         bought: raw.bought,
       }
       if (raw.note !== undefined) entry.note = raw.note
       shoppingItems.push(entry)
-    })
-  }
-
-  const arrivalStages: ArrivalStageConfig[] = []
-  const arrivalStageIds = new Set<string>()
-  if (input.arrivalStages === undefined) {
-    for (const stage of DEFAULT_ARRIVAL_STAGES) {
-      arrivalStages.push({ ...stage })
-      arrivalStageIds.add(stage.id)
-    }
-  } else if (!Array.isArray(input.arrivalStages) || input.arrivalStages.length === 0) {
-    errors.push('Optionales Feld "arrivalStages" muss ein nicht-leeres Array sein.')
-  } else {
-    input.arrivalStages.forEach((raw, index) => {
-      const prefix = `arrivalStages[${index}]`
-      if (!isRecord(raw)) {
-        errors.push(`${prefix} ist kein Objekt.`)
-        return
-      }
-      if (!isNonEmptyString(raw.id)) {
-        errors.push(`${prefix}.id fehlt oder ist leer.`)
-        return
-      }
-      if (raw.id === 'vorab') {
-        errors.push(`${prefix}.id darf nicht "vorab" sein (reserviert).`)
-        return
-      }
-      if (arrivalStageIds.has(raw.id)) {
-        errors.push(`Doppelte Ankunfts-Abschnitts-ID "${raw.id}".`)
-        return
-      }
-      if (!isNonEmptyString(raw.shortLabel)) {
-        errors.push(`${prefix}.shortLabel fehlt oder ist leer.`)
-        return
-      }
-      if (!isNonEmptyString(raw.title)) {
-        errors.push(`${prefix}.title fehlt oder ist leer.`)
-        return
-      }
-      if (raw.dateLabel !== undefined && typeof raw.dateLabel !== 'string') {
-        errors.push(`${prefix}.dateLabel muss ein String sein.`)
-        return
-      }
-      if (raw.hint !== undefined && typeof raw.hint !== 'string') {
-        errors.push(`${prefix}.hint muss ein String sein.`)
-        return
-      }
-      if (typeof raw.order !== 'number' || !Number.isFinite(raw.order)) {
-        errors.push(`${prefix}.order muss eine Zahl sein.`)
-        return
-      }
-
-      arrivalStageIds.add(raw.id)
-      const entry: ArrivalStageConfig = {
-        id: raw.id,
-        shortLabel: raw.shortLabel,
-        title: raw.title,
-        order: raw.order,
-      }
-      if (raw.dateLabel !== undefined && raw.dateLabel.trim() !== '') entry.dateLabel = raw.dateLabel
-      if (raw.hint !== undefined && raw.hint.trim() !== '') entry.hint = raw.hint
-      arrivalStages.push(entry)
     })
   }
 
@@ -637,15 +660,19 @@ export function validatePortablePlanFile(input: unknown): PlanValidationResult {
       }
       if (
         !isNonEmptyString(raw.stage) ||
-        (raw.stage !== 'vorab' && !arrivalStageIds.has(raw.stage))
+        (raw.stage !== 'vorab' && !tripStageIds.has(raw.stage))
       ) {
         errors.push(
-          `${prefix}.stage ("${String(raw.stage)}") verweist auf keinen vorhandenen Abschnitt.`,
+          `${prefix}.stage ("${String(raw.stage)}") verweist auf keine vorhandene Etappe.`,
         )
         return
       }
       if (raw.timeWindow !== undefined && typeof raw.timeWindow !== 'string') {
         errors.push(`${prefix}.timeWindow muss ein String sein.`)
+        return
+      }
+      if (raw.linkedStore !== undefined && typeof raw.linkedStore !== 'string') {
+        errors.push(`${prefix}.linkedStore muss ein String sein.`)
         return
       }
       if (!isNonEmptyString(raw.title)) {
@@ -669,6 +696,9 @@ export function validatePortablePlanFile(input: unknown): PlanValidationResult {
         done: raw.done,
       }
       if (raw.timeWindow !== undefined) entry.timeWindow = raw.timeWindow
+      if (raw.linkedStore !== undefined && raw.linkedStore.trim() !== '') {
+        entry.linkedStore = raw.linkedStore.trim()
+      }
       if (raw.note !== undefined) entry.note = raw.note
       planTasks.push(entry)
     })
@@ -687,9 +717,8 @@ export function validatePortablePlanFile(input: unknown): PlanValidationResult {
     packingMode: input.packingMode as PortablePlanFile['packingMode'],
     containers,
     packingItems,
-    shoppingPhases,
+    tripStages,
     shoppingItems,
-    arrivalStages,
     planTasks,
   }
   if (stores.length > 0) {
@@ -764,39 +793,42 @@ export function sanitizePortablePlan(plan: PortablePlanFile): PortablePlanFile {
       if (task.timeWindow !== undefined && task.timeWindow !== '') {
         entry.timeWindow = task.timeWindow
       }
+      if (task.linkedStore !== undefined && task.linkedStore.trim() !== '') {
+        entry.linkedStore = task.linkedStore.trim()
+      }
       if (task.note !== undefined && task.note !== '') entry.note = task.note
       return entry
     }),
   }
 
-  if (plan.shoppingPhases && plan.shoppingPhases.length > 0) {
-    clean.shoppingPhases = plan.shoppingPhases
+  if (plan.tripStages && plan.tripStages.length > 0) {
+    clean.tripStages = plan.tripStages
       .slice()
       .sort((a, b) => a.order - b.order)
-      .map((phase, index) => {
-        const entry: ShoppingPhaseConfig = {
-          id: phase.id,
-          shortLabel: phase.shortLabel,
-          title: phase.title,
+      .map((stage, index) => {
+        const entry: TripStage = {
+          id: stage.id,
+          shortLabel: stage.shortLabel,
+          title: stage.title,
           order: index,
         }
-        if (phase.subtitle !== undefined && phase.subtitle.trim() !== '') {
-          entry.subtitle = phase.subtitle.trim()
+        if (stage.dateLabel !== undefined && stage.dateLabel.trim() !== '') {
+          entry.dateLabel = stage.dateLabel.trim()
         }
-        if (phase.hint !== undefined && phase.hint.trim() !== '') {
-          entry.hint = phase.hint.trim()
+        if (stage.hint !== undefined && stage.hint.trim() !== '') {
+          entry.hint = stage.hint.trim()
         }
-        if (phase.plannedDay !== undefined) {
-          entry.plannedDay = phase.plannedDay
+        if (stage.plannedDay !== undefined) {
+          entry.plannedDay = stage.plannedDay
         }
         if (
-          phase.windowStart !== undefined &&
-          phase.windowStart.trim() !== '' &&
-          phase.windowEnd !== undefined &&
-          phase.windowEnd.trim() !== ''
+          stage.windowStart !== undefined &&
+          stage.windowStart.trim() !== '' &&
+          stage.windowEnd !== undefined &&
+          stage.windowEnd.trim() !== ''
         ) {
-          entry.windowStart = phase.windowStart.trim()
-          entry.windowEnd = phase.windowEnd.trim()
+          entry.windowStart = stage.windowStart.trim()
+          entry.windowEnd = stage.windowEnd.trim()
         }
         return entry
       })
@@ -831,27 +863,6 @@ export function sanitizePortablePlan(plan: PortablePlanFile): PortablePlanFile {
       }
       return entry
     })
-  }
-
-  if (plan.arrivalStages && plan.arrivalStages.length > 0) {
-    clean.arrivalStages = plan.arrivalStages
-      .slice()
-      .sort((a, b) => a.order - b.order)
-      .map((stage, index) => {
-        const entry: ArrivalStageConfig = {
-          id: stage.id,
-          shortLabel: stage.shortLabel,
-          title: stage.title,
-          order: index,
-        }
-        if (stage.dateLabel !== undefined && stage.dateLabel.trim() !== '') {
-          entry.dateLabel = stage.dateLabel.trim()
-        }
-        if (stage.hint !== undefined && stage.hint.trim() !== '') {
-          entry.hint = stage.hint.trim()
-        }
-        return entry
-      })
   }
 
   if (plan.lockedAt !== undefined) {

@@ -10,7 +10,6 @@ import {
   Lock,
   LockOpen,
   Luggage,
-  ShoppingBag,
   WifiOff,
   X,
 } from 'lucide-react'
@@ -25,9 +24,8 @@ import type { LegalTab } from './LegalModal.tsx'
 import { MobileFileSheet } from './MobileFileSheet.tsx'
 import { PackingView } from './packing/PackingView.tsx'
 import { ReloadTemplateModal } from './ReloadTemplateModal.tsx'
-import { ShoppingView } from './shopping/ShoppingView.tsx'
-import { AnkunftView } from './tasks/AnkunftView.tsx'
 import { VorabView } from './tasks/VorabView.tsx'
+import { TripPlanView } from './trip/TripPlanView.tsx'
 import { ToastBanner } from './ToastBanner.tsx'
 import { UnlockConfirmModal } from './UnlockConfirmModal.tsx'
 
@@ -58,19 +56,11 @@ const PHASE_META: PhaseMeta[] = [
     Icon: Luggage,
   },
   {
-    id: 'einkaufen',
-    shortLabel: 'Einkaufen',
-    heading: 'Einkaufen in Oslo',
-    subtitle: 'Phasen A–D nach Stopps im Cluster Furuset / Alnabru und online.',
-    timeframe: 'Oslo Laden',
-    Icon: ShoppingBag,
-  },
-  {
-    id: 'ankunft',
-    shortLabel: 'Ankunft',
-    heading: 'Ankunft & Start',
-    subtitle: 'Einzug am 02.01., ruhiger Sonntag und erste Uni-Woche.',
-    timeframe: '02.–10.01.',
+    id: 'fahrplan',
+    shortLabel: 'Fahrplan',
+    heading: 'Fahrplan & Einkauf',
+    subtitle: 'Etappen, Einkaufs-Stopps und Gesamt-Einkaufsliste an einem Ort.',
+    timeframe: 'Etappen & Läden',
     Icon: Compass,
   },
 ]
@@ -230,7 +220,9 @@ export function AppShell() {
             const progress = allProgress[id]
             const isActive = activePhase === id
             const accentClass =
-              isLocked && id === 'packen' ? 'bg-[var(--accent-lock)]' : 'bg-[var(--accent-plan)]'
+              isLocked && (id === 'packen' || id === 'fahrplan')
+                ? 'bg-[var(--accent-lock)]'
+                : 'bg-[var(--accent-plan)]'
 
             return (
               <button
@@ -240,7 +232,7 @@ export function AppShell() {
                 aria-current={isActive ? 'page' : undefined}
                 className={`group flex w-full flex-col rounded-lg border px-3 py-2.5 text-left transition-colors ${
                   isActive
-                    ? isLocked && id === 'packen'
+                    ? isLocked && (id === 'packen' || id === 'fahrplan')
                       ? 'border-[var(--accent-lock)]/30 bg-[var(--accent-lock-tint)] text-[var(--ink-primary)]'
                       : 'border-[var(--accent-plan)]/30 bg-[var(--accent-plan-tint)] text-[var(--ink-primary)]'
                     : 'border-transparent text-[var(--ink-secondary)] hover:bg-[var(--bg-canvas)] hover:text-[var(--ink-primary)]'
@@ -251,7 +243,7 @@ export function AppShell() {
                     <Icon
                       className={`h-4 w-4 shrink-0 ${
                         isActive
-                          ? isLocked && id === 'packen'
+                          ? isLocked && (id === 'packen' || id === 'fahrplan')
                             ? 'text-[var(--accent-lock)]'
                             : 'text-[var(--accent-plan)]'
                           : 'text-[var(--ink-secondary)]'
@@ -398,7 +390,7 @@ export function AppShell() {
               <div className="h-1.5 overflow-hidden rounded-full bg-[var(--bg-subtle)]">
                 <div
                   className={`h-full rounded-full transition-all ${
-                    isLocked && activePhase === 'packen'
+                    isLocked && (activePhase === 'packen' || activePhase === 'fahrplan')
                       ? 'bg-[var(--accent-lock)]'
                       : 'bg-[var(--accent-plan)]'
                   }`}
@@ -411,7 +403,7 @@ export function AppShell() {
               type="button"
               onClick={() => setHideCompleted((prev) => !prev)}
               aria-pressed={hideCompleted}
-              aria-label={activePhase === 'einkaufen' ? 'Gekaufte ausblenden' : 'Erledigte ausblenden'}
+              aria-label="Erledigte ausblenden"
               className={`inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-md border px-2.5 text-xs font-medium transition-colors ${
                 hideCompleted
                   ? 'border-[var(--accent-plan)] bg-[var(--accent-plan-tint)] text-[var(--accent-plan)]'
@@ -426,7 +418,7 @@ export function AppShell() {
             </button>
           </div>
 
-          {isLocked && activePhase === 'packen' && (
+          {isLocked && (activePhase === 'packen' || activePhase === 'fahrplan') && (
             <div className="flex items-center gap-1.5 border-t border-[var(--accent-lock)]/20 bg-[var(--accent-lock-tint)] px-3 py-1.5 text-xs font-semibold text-[var(--accent-lock)]">
               <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               Fixiert · Ausführungsmodus
@@ -441,7 +433,7 @@ export function AppShell() {
               <h2 className="text-xl font-bold tracking-tight text-[var(--ink-primary)]">
                 {currentMeta.heading}
               </h2>
-              {isLocked && activePhase === 'packen' && (
+              {isLocked && (activePhase === 'packen' || activePhase === 'fahrplan') && (
                 <span className="inline-flex items-center gap-1 rounded-full bg-[var(--accent-lock-tint)] px-2.5 py-0.5 text-xs font-semibold text-[var(--accent-lock)]">
                   <Lock className="h-3 w-3" aria-hidden="true" />
                   Fixiert · Ausführungsmodus
@@ -464,7 +456,7 @@ export function AppShell() {
               <div className="h-2 overflow-hidden rounded-full bg-[var(--bg-subtle)]">
                 <div
                   className={`h-full rounded-full transition-all ${
-                    isLocked && activePhase === 'packen'
+                    isLocked && (activePhase === 'packen' || activePhase === 'fahrplan')
                       ? 'bg-[var(--accent-lock)]'
                       : 'bg-[var(--accent-plan)]'
                   }`}
@@ -488,7 +480,7 @@ export function AppShell() {
               ) : (
                 <Eye className="h-4 w-4 shrink-0" aria-hidden="true" />
               )}
-              {activePhase === 'einkaufen' ? 'Gekaufte ausblenden' : 'Erledigte ausblenden'}
+              Erledigte ausblenden
             </button>
           </div>
         </header>
@@ -535,13 +527,7 @@ export function AppShell() {
               onRequestUnlock={() => setUnlockModalOpen(true)}
             />
           )}
-          {activePhase === 'einkaufen' && (
-            <ShoppingView
-              hideCompleted={hideCompleted}
-              onToggleHideCompleted={() => setHideCompleted((prev) => !prev)}
-            />
-          )}
-          {activePhase === 'ankunft' && <AnkunftView hideCompleted={hideCompleted} />}
+          {activePhase === 'fahrplan' && <TripPlanView hideCompleted={hideCompleted} />}
 
           <footer
             aria-label="Rechtliche Hinweise"
@@ -580,12 +566,12 @@ export function AppShell() {
         aria-label="Phasen-Navigation"
         className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-[var(--border-hairline)] bg-[var(--bg-surface)] lg:hidden"
       >
-        <div className="grid grid-cols-4">
+        <div className="grid grid-cols-3">
           {PHASE_META.map(({ id, shortLabel, Icon }) => {
             const isActive = activePhase === id
             const progress = allProgress[id]
             const activeColor =
-              isLocked && id === 'packen'
+              isLocked && (id === 'packen' || id === 'fahrplan')
                 ? 'border-[var(--accent-lock)] text-[var(--accent-lock)]'
                 : 'border-[var(--accent-plan)] text-[var(--accent-plan)]'
 

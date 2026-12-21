@@ -129,13 +129,15 @@ export interface StoreLocation {
   note?: string
 }
 
+export const UNASSIGNED_SHOPPING_STAGE = 'unassigned' as const
+
 export type ShoppingPhase = string
 
-export interface ShoppingPhaseConfig {
+export interface TripStage {
   id: string
   shortLabel: string
   title: string
-  subtitle?: string
+  dateLabel?: string
   hint?: string
   plannedDay?: Weekday
   windowStart?: string
@@ -143,66 +145,50 @@ export interface ShoppingPhaseConfig {
   order: number
 }
 
-export const DEFAULT_SHOPPING_PHASES: readonly ShoppingPhaseConfig[] = [
+export const DEFAULT_TRIP_STAGES: readonly TripStage[] = [
   {
-    id: 'A-sa-vormittag',
-    shortLabel: 'Phase A',
-    title: 'Sa Vormittag',
-    subtitle: '02.01., 09:00–11:40 · Vor Schlüssel',
-    hint: 'Cluster Furuset / Alnabru (IKEA Furuset ab 10:00, Coop Obs ab 08:00, Normal im Furuset Senter ab 10:00).',
+    id: 'tag-1-einzug',
+    shortLabel: 'Tag 1',
+    dateLabel: 'Sa, 02.01.',
+    title: 'Einzug & Shopping',
+    hint: 'Letzter regulärer Einkaufstag vor dem geschlossenen Sonntag – gültigen Ausweis/Reisepass zur Schlüsselabholung mitnehmen.',
     plannedDay: 'sa',
     windowStart: '09:00',
-    windowEnd: '11:40',
+    windowEnd: '18:00',
     order: 0,
   },
   {
-    id: 'B-sa-nachmittag',
-    shortLabel: 'Phase B',
-    title: 'Sa Nachmittag',
-    subtitle: '02.01., 15:00–18:00 · Nach Zimmer-Check',
-    hint: 'Erst im Wohnheim prüfen, was da ist – Supermarkt-Einkauf ist Pflicht vor dem geschlossenen Sonntag!',
-    plannedDay: 'sa',
-    windowStart: '15:00',
-    windowEnd: '18:00',
+    id: 'tag-2-sonntag',
+    shortLabel: 'Tag 2',
+    dateLabel: 'So, 03.01.',
+    title: 'Ankommen & Online-Orga',
+    hint: 'Fast alle regulären Geschäfte sind geschlossen (nur kleine Søndagsåpent-Supermärkte offen).',
+    plannedDay: 'su',
     order: 1,
   },
   {
-    id: 'C-woche-1',
-    shortLabel: 'Phase C',
-    title: 'Erste Woche',
-    subtitle: '04.–10.01. · Winter & Sport',
-    hint: 'Brodder bei Glätte + Supplements (Online-Shops oder vor Ort in Oslo).',
+    id: 'woche-1',
+    shortLabel: 'Woche 1',
+    dateLabel: '04.–10.01.',
+    title: 'Uni, Behörden & Alltag',
+    hint: 'Für Termine bereithalten: Ausweis/Reisepass, Zulassungsbescheid, Mietvertrag, EHIC/Auslands-KV & Grant Agreement.',
     plannedDay: 'mo',
     windowStart: '10:00',
     windowEnd: '18:00',
     order: 2,
   },
   {
-    id: 'D-sommer',
-    shortLabel: 'Phase D',
-    title: 'Sommer',
-    subtitle: 'Mai/Juni · Nordnorwegen-Roadtrip',
-    hint: 'Erst kurz vor dem Sommer-Roadtrip besorgen.',
+    id: 'sommer',
+    shortLabel: 'Sommer',
+    dateLabel: 'Mai/Juni',
+    title: 'Roadtrip & Später',
+    hint: 'Erst kurz vor dem Sommer-Roadtrip oder für spätere Besorgungen.',
     plannedDay: 'sa',
     windowStart: '10:00',
     windowEnd: '16:00',
     order: 3,
   },
 ]
-
-export const SHOPPING_PHASES = [
-  'A-sa-vormittag',
-  'B-sa-nachmittag',
-  'C-woche-1',
-  'D-sommer',
-] as const
-
-export const SHOPPING_PHASE_LABELS: Record<string, string> = {
-  'A-sa-vormittag': 'Phase A · Sa Vormittag',
-  'B-sa-nachmittag': 'Phase B · Sa Nachmittag',
-  'C-woche-1': 'Phase C · Woche 1',
-  'D-sommer': 'Phase D · Sommer',
-}
 
 export interface ShoppingItem {
   id: string
@@ -215,61 +201,12 @@ export interface ShoppingItem {
 
 export type PlanStage = string
 
-export interface ArrivalStageConfig {
-  id: string
-  shortLabel: string
-  dateLabel?: string
-  title: string
-  hint?: string
-  order: number
-}
-
-export const DEFAULT_ARRIVAL_STAGES: readonly ArrivalStageConfig[] = [
-  {
-    id: 'tag-1-einzug',
-    shortLabel: 'Tag 1',
-    dateLabel: 'Sa, 02.01.',
-    title: 'Einzug & Shopping',
-    hint: 'Letzter regulärer Einkaufstag vor dem geschlossenen Sonntag – gültigen Ausweis/Reisepass zur SiO-Schlüsselabholung mitnehmen.',
-    order: 0,
-  },
-  {
-    id: 'tag-2-sonntag',
-    shortLabel: 'Tag 2',
-    dateLabel: 'So, 03.01.',
-    title: 'Ankommen & Online-Orga',
-    hint: 'Fast alle regulären Geschäfte sind geschlossen (nur kleine Søndagsåpent-Supermärkte wie Joker/Bunnpris offen).',
-    order: 1,
-  },
-  {
-    id: 'woche-1',
-    shortLabel: 'Woche 1',
-    dateLabel: '04.–10.01.',
-    title: 'Uni, UDI & Alltag',
-    hint: 'Für den UDI-Termin: Ausweis/Reisepass, Zulassungsbescheid, Mietvertrag, EHIC/Auslands-KV & Grant Agreement bereithalten.',
-    order: 2,
-  },
-]
-
-export const PLAN_STAGES = [
-  'vorab',
-  'tag-1-einzug',
-  'tag-2-sonntag',
-  'woche-1',
-] as const
-
-export const PLAN_STAGE_LABELS: Record<string, string> = {
-  vorab: 'Vorab (bis 31.12.)',
-  'tag-1-einzug': 'Tag 1 · Einzug (02.01.)',
-  'tag-2-sonntag': 'Tag 2 · Sonntag (03.01.)',
-  'woche-1': 'Woche 1 (04.–10.01.)',
-}
-
 export interface PlanTask {
   id: string
   stage: PlanStage
   timeWindow?: string
   title: string
+  linkedStore?: string
   note?: string
   done: boolean
 }
@@ -278,15 +215,14 @@ export const PACKING_MODES = ['outbound', 'return'] as const
 
 export type PackingMode = (typeof PACKING_MODES)[number]
 
-export const APP_PHASES = ['vorab', 'packen', 'einkaufen', 'ankunft'] as const
+export const APP_PHASES = ['vorab', 'packen', 'fahrplan'] as const
 
 export type AppPhase = (typeof APP_PHASES)[number]
 
 export const APP_PHASE_LABELS: Record<AppPhase, string> = {
   vorab: 'Vorab',
   packen: 'Packen',
-  einkaufen: 'Einkaufen',
-  ankunft: 'Ankunft',
+  fahrplan: 'Fahrplan',
 }
 
 /** Portable Datei – Source of Truth (oslo-plan.json) */
@@ -300,29 +236,15 @@ export interface PortablePlanFile {
   packingMode: PackingMode
   containers: Container[]
   packingItems: PackingItem[]
-  shoppingPhases?: ShoppingPhaseConfig[]
+  tripStages?: TripStage[]
   stores?: StoreLocation[]
   shoppingItems: ShoppingItem[]
-  arrivalStages?: ArrivalStageConfig[]
   planTasks: PlanTask[]
 }
 
-export function getSortedShoppingPhases(plan: PortablePlanFile): ShoppingPhaseConfig[] {
+export function getSortedTripStages(plan: PortablePlanFile): TripStage[] {
   const source =
-    plan.shoppingPhases && plan.shoppingPhases.length > 0
-      ? plan.shoppingPhases
-      : DEFAULT_SHOPPING_PHASES
-  return source
-    .slice()
-    .sort((a, b) => a.order - b.order)
-    .map((phase, index) => ({ ...phase, order: index }))
-}
-
-export function getSortedArrivalStages(plan: PortablePlanFile): ArrivalStageConfig[] {
-  const source =
-    plan.arrivalStages && plan.arrivalStages.length > 0
-      ? plan.arrivalStages
-      : DEFAULT_ARRIVAL_STAGES
+    plan.tripStages && plan.tripStages.length > 0 ? plan.tripStages : DEFAULT_TRIP_STAGES
   return source
     .slice()
     .sort((a, b) => a.order - b.order)

@@ -1,9 +1,8 @@
 import {
-  getSortedArrivalStages,
-  getSortedShoppingPhases,
+  getSortedTripStages,
+  UNASSIGNED_SHOPPING_STAGE,
 } from '../types.ts'
 import type {
-  ArrivalStageConfig,
   Container,
   FileSystemFileHandleLike,
   PackingItem,
@@ -12,9 +11,10 @@ import type {
   PlanTask,
   PortablePlanFile,
   ShoppingItem,
-  ShoppingPhaseConfig,
   StoreLocation,
+  TripStage,
 } from '../types.ts'
+import { normalizeStoreKey } from '../utils/tripSync.ts'
 
 export type ToastTone = 'info' | 'success' | 'warning' | 'error'
 
@@ -105,16 +105,16 @@ export type PlanAction =
   | { type: 'DELETE_PACKING_ITEM'; id: string }
   | { type: 'RESTORE_PACKING_ITEM'; item: PackingItem; index: number }
   | {
-      type: 'ADD_SHOPPING_PHASE'
-      phase: Omit<ShoppingPhaseConfig, 'id' | 'order'> & { id?: string }
+      type: 'ADD_TRIP_STAGE'
+      stage: Omit<TripStage, 'id' | 'order'> & { id?: string }
     }
   | {
-      type: 'UPDATE_SHOPPING_PHASE'
+      type: 'UPDATE_TRIP_STAGE'
       id: string
-      patch: Partial<Omit<ShoppingPhaseConfig, 'id' | 'order'>>
+      patch: Partial<Omit<TripStage, 'id' | 'order'>>
     }
-  | { type: 'REORDER_SHOPPING_PHASE'; id: string; direction: 'up' | 'down' }
-  | { type: 'DELETE_SHOPPING_PHASE'; id: string; targetPhaseId?: string }
+  | { type: 'REORDER_TRIP_STAGE'; id: string; direction: 'up' | 'down' }
+  | { type: 'DELETE_TRIP_STAGE'; id: string; targetStageId?: string }
   | {
       type: 'UPSERT_STORE'
       store: Omit<StoreLocation, 'id'> & { id?: string }
@@ -127,17 +127,6 @@ export type PlanAction =
   | { type: 'MOVE_SHOPPING_ITEM'; id: string; targetPhaseId: string }
   | { type: 'DELETE_SHOPPING_ITEM'; id: string }
   | { type: 'RESTORE_SHOPPING_ITEM'; item: ShoppingItem; index: number }
-  | {
-      type: 'ADD_ARRIVAL_STAGE'
-      stage: Omit<ArrivalStageConfig, 'id' | 'order'> & { id?: string }
-    }
-  | {
-      type: 'UPDATE_ARRIVAL_STAGE'
-      id: string
-      patch: Partial<Omit<ArrivalStageConfig, 'id' | 'order'>>
-    }
-  | { type: 'REORDER_ARRIVAL_STAGE'; id: string; direction: 'up' | 'down' }
-  | { type: 'DELETE_ARRIVAL_STAGE'; id: string; targetStageId?: string }
   | { type: 'TOGGLE_PLAN_TASK'; id: string }
   | { type: 'ADD_PLAN_TASK'; task: Omit<PlanTask, 'id' | 'done'> & { id?: string } }
   | { type: 'UPDATE_PLAN_TASK'; id: string; patch: Partial<Omit<PlanTask, 'id'>> }
@@ -475,60 +464,68 @@ export function planReducer(state: PlanState, action: PlanAction): PlanState {
       return touchPlan(state, { ...state.plan, packingItems })
     }
 
-    case 'ADD_SHOPPING_PHASE': {
+    case 'ADD_TRIP_STAGE': {
       if (!state.plan || state.plan.isPackingLocked) return state
-      const phases = getSortedShoppingPhases(state.plan)
-      const shortLabel = action.phase.shortLabel.trim()
-      const title = action.phase.title.trim()
+      const stages = getSortedTripStages(state.plan)
+      const shortLabel = action.stage.shortLabel.trim()
+      const title = action.stage.title.trim()
       if (!shortLabel || !title) return state
-      const newPhase: ShoppingPhaseConfig = {
-        id: action.phase.id ?? createId('sphase'),
+      const id = action.stage.id ?? createId('stage')
+      if (
+        id === 'vorab' ||
+        id === UNASSIGNED_SHOPPING_STAGE ||
+        stages.some((s) => s.id === id)
+      ) {
+        return state
+      }
+      const newStage: TripStage = {
+        id,
         shortLabel,
         title,
-        order: phases.length,
+        order: stages.length,
       }
-      if (action.phase.subtitle !== undefined && action.phase.subtitle.trim() !== '') {
-        newPhase.subtitle = action.phase.subtitle.trim()
+      if (action.stage.dateLabel !== undefined && action.stage.dateLabel.trim() !== '') {
+        newStage.dateLabel = action.stage.dateLabel.trim()
       }
-      if (action.phase.hint !== undefined && action.phase.hint.trim() !== '') {
-        newPhase.hint = action.phase.hint.trim()
+      if (action.stage.hint !== undefined && action.stage.hint.trim() !== '') {
+        newStage.hint = action.stage.hint.trim()
       }
-      if (action.phase.plannedDay !== undefined) {
-        newPhase.plannedDay = action.phase.plannedDay
+      if (action.stage.plannedDay !== undefined) {
+        newStage.plannedDay = action.stage.plannedDay
       }
       if (
-        action.phase.windowStart !== undefined &&
-        action.phase.windowStart.trim() !== '' &&
-        action.phase.windowEnd !== undefined &&
-        action.phase.windowEnd.trim() !== ''
+        action.stage.windowStart !== undefined &&
+        action.stage.windowStart.trim() !== '' &&
+        action.stage.windowEnd !== undefined &&
+        action.stage.windowEnd.trim() !== ''
       ) {
-        newPhase.windowStart = action.phase.windowStart.trim()
-        newPhase.windowEnd = action.phase.windowEnd.trim()
+        newStage.windowStart = action.stage.windowStart.trim()
+        newStage.windowEnd = action.stage.windowEnd.trim()
       }
       return touchPlan(state, {
         ...state.plan,
-        shoppingPhases: [...phases, newPhase],
+        tripStages: [...stages, newStage],
       })
     }
 
-    case 'UPDATE_SHOPPING_PHASE': {
+    case 'UPDATE_TRIP_STAGE': {
       if (!state.plan || state.plan.isPackingLocked) return state
-      const phases = getSortedShoppingPhases(state.plan)
-      if (!phases.some((p) => p.id === action.id)) return state
-      const updated = phases.map((phase) => {
-        if (phase.id !== action.id) return phase
-        const next: ShoppingPhaseConfig = { ...phase, ...action.patch }
+      const stages = getSortedTripStages(state.plan)
+      if (!stages.some((s) => s.id === action.id)) return state
+      const updated = stages.map((stage) => {
+        if (stage.id !== action.id) return stage
+        const next: TripStage = { ...stage, ...action.patch }
         if (action.patch.shortLabel !== undefined) {
-          next.shortLabel = action.patch.shortLabel.trim() || phase.shortLabel
+          next.shortLabel = action.patch.shortLabel.trim() || stage.shortLabel
         }
         if (action.patch.title !== undefined) {
-          next.title = action.patch.title.trim() || phase.title
+          next.title = action.patch.title.trim() || stage.title
         }
-        if ('subtitle' in action.patch) {
-          if (action.patch.subtitle !== undefined && action.patch.subtitle.trim() !== '') {
-            next.subtitle = action.patch.subtitle.trim()
+        if ('dateLabel' in action.patch) {
+          if (action.patch.dateLabel !== undefined && action.patch.dateLabel.trim() !== '') {
+            next.dateLabel = action.patch.dateLabel.trim()
           } else {
-            delete next.subtitle
+            delete next.dateLabel
           }
         }
         if ('hint' in action.patch) {
@@ -560,14 +557,14 @@ export function planReducer(state: PlanState, action: PlanAction): PlanState {
       })
       return touchPlan(state, {
         ...state.plan,
-        shoppingPhases: updated,
+        tripStages: updated,
       })
     }
 
-    case 'REORDER_SHOPPING_PHASE': {
+    case 'REORDER_TRIP_STAGE': {
       if (!state.plan || state.plan.isPackingLocked) return state
-      const sorted = getSortedShoppingPhases(state.plan)
-      const index = sorted.findIndex((p) => p.id === action.id)
+      const sorted = getSortedTripStages(state.plan)
+      const index = sorted.findIndex((s) => s.id === action.id)
       if (index === -1) return state
       const targetIndex = action.direction === 'up' ? index - 1 : index + 1
       if (targetIndex < 0 || targetIndex >= sorted.length) return state
@@ -575,37 +572,44 @@ export function planReducer(state: PlanState, action: PlanAction): PlanState {
       sorted.splice(targetIndex, 0, moved)
       return touchPlan(state, {
         ...state.plan,
-        shoppingPhases: sorted.map((p, order) => ({ ...p, order })),
+        tripStages: sorted.map((s, order) => ({ ...s, order })),
       })
     }
 
-    case 'DELETE_SHOPPING_PHASE': {
+    case 'DELETE_TRIP_STAGE': {
       if (!state.plan || state.plan.isPackingLocked) return state
-      const phases = getSortedShoppingPhases(state.plan)
-      if (phases.length <= 1) return state
-      const remaining = phases.filter((p) => p.id !== action.id)
-      if (remaining.length === phases.length) return state
+      const stages = getSortedTripStages(state.plan)
+      if (stages.length <= 1) return state
+      const remaining = stages.filter((s) => s.id !== action.id)
+      if (remaining.length === stages.length) return state
 
-      const itemsInPhase = state.plan.shoppingItems.filter((item) => item.phase === action.id)
-      if (itemsInPhase.length > 0) {
+      const tasksInStage = state.plan.planTasks.filter((task) => task.stage === action.id)
+      const itemsInStage = state.plan.shoppingItems.filter((item) => item.phase === action.id)
+      if (tasksInStage.length > 0 || itemsInStage.length > 0) {
         const targetExists =
-          action.targetPhaseId !== undefined &&
-          remaining.some((p) => p.id === action.targetPhaseId)
+          action.targetStageId !== undefined &&
+          remaining.some((s) => s.id === action.targetStageId)
         if (!targetExists) return state
       }
 
+      const nextTasks =
+        tasksInStage.length > 0 && action.targetStageId
+          ? state.plan.planTasks.map((task) =>
+              task.stage === action.id ? { ...task, stage: action.targetStageId as string } : task,
+            )
+          : state.plan.planTasks
+
       const nextItems =
-        itemsInPhase.length > 0 && action.targetPhaseId
+        itemsInStage.length > 0 && action.targetStageId
           ? state.plan.shoppingItems.map((item) =>
-              item.phase === action.id
-                ? { ...item, phase: action.targetPhaseId as string }
-                : item,
+              item.phase === action.id ? { ...item, phase: action.targetStageId as string } : item,
             )
           : state.plan.shoppingItems
 
       return touchPlan(state, {
         ...state.plan,
-        shoppingPhases: remaining.map((p, order) => ({ ...p, order })),
+        tripStages: remaining.map((s, order) => ({ ...s, order })),
+        planTasks: nextTasks,
         shoppingItems: nextItems,
       })
     }
@@ -615,15 +619,13 @@ export function planReducer(state: PlanState, action: PlanAction): PlanState {
       const trimmedName = action.store.name.trim()
       if (!trimmedName) return state
       const currentStores = state.plan.stores ? state.plan.stores.slice() : []
-      const nameLower = trimmedName.toLocaleLowerCase('de')
+      const nameLower = normalizeStoreKey(trimmedName)
 
       let existingIndex = action.store.id
         ? currentStores.findIndex((s) => s.id === action.store.id)
         : -1
       if (existingIndex === -1) {
-        existingIndex = currentStores.findIndex(
-          (s) => s.name.trim().toLocaleLowerCase('de') === nameLower,
-        )
+        existingIndex = currentStores.findIndex((s) => normalizeStoreKey(s.name) === nameLower)
       }
 
       const cleanStore: StoreLocation = {
@@ -659,10 +661,17 @@ export function planReducer(state: PlanState, action: PlanAction): PlanState {
       }
 
       let nextItems = state.plan.shoppingItems
+      let nextTasks = state.plan.planTasks
       const prevName = action.previousName?.trim()
       if (prevName && prevName !== trimmedName) {
+        const prevKey = normalizeStoreKey(prevName)
         nextItems = state.plan.shoppingItems.map((item) =>
-          item.store === prevName ? { ...item, store: trimmedName } : item,
+          normalizeStoreKey(item.store) === prevKey ? { ...item, store: trimmedName } : item,
+        )
+        nextTasks = state.plan.planTasks.map((task) =>
+          task.linkedStore && normalizeStoreKey(task.linkedStore) === prevKey
+            ? { ...task, linkedStore: trimmedName }
+            : task,
         )
       }
 
@@ -670,6 +679,7 @@ export function planReducer(state: PlanState, action: PlanAction): PlanState {
         ...state.plan,
         stores: currentStores,
         shoppingItems: nextItems,
+        planTasks: nextTasks,
       })
     }
 
@@ -698,8 +708,11 @@ export function planReducer(state: PlanState, action: PlanAction): PlanState {
 
     case 'ADD_SHOPPING_ITEM': {
       if (!state.plan) return state
-      const phases = getSortedShoppingPhases(state.plan)
-      if (!phases.some((p) => p.id === action.item.phase)) return state
+      const stages = getSortedTripStages(state.plan)
+      const validPhase =
+        action.item.phase === UNASSIGNED_SHOPPING_STAGE ||
+        stages.some((s) => s.id === action.item.phase)
+      if (!validPhase) return state
       const newItem: ShoppingItem = {
         id: action.item.id ?? createId('shop'),
         name: action.item.name.trim(),
@@ -719,8 +732,11 @@ export function planReducer(state: PlanState, action: PlanAction): PlanState {
     case 'UPDATE_SHOPPING_ITEM': {
       if (!state.plan) return state
       if (action.patch.phase !== undefined) {
-        const phases = getSortedShoppingPhases(state.plan)
-        if (!phases.some((p) => p.id === action.patch.phase)) return state
+        const stages = getSortedTripStages(state.plan)
+        const validPhase =
+          action.patch.phase === UNASSIGNED_SHOPPING_STAGE ||
+          stages.some((s) => s.id === action.patch.phase)
+        if (!validPhase) return state
       }
       const shoppingItems = state.plan.shoppingItems.map((item) => {
         if (item.id !== action.id) return item
@@ -739,8 +755,11 @@ export function planReducer(state: PlanState, action: PlanAction): PlanState {
 
     case 'MOVE_SHOPPING_ITEM': {
       if (!state.plan || state.plan.isPackingLocked) return state
-      const phases = getSortedShoppingPhases(state.plan)
-      if (!phases.some((p) => p.id === action.targetPhaseId)) return state
+      const stages = getSortedTripStages(state.plan)
+      const validPhase =
+        action.targetPhaseId === UNASSIGNED_SHOPPING_STAGE ||
+        stages.some((s) => s.id === action.targetPhaseId)
+      if (!validPhase) return state
       let changed = false
       const shoppingItems = state.plan.shoppingItems.map((item) => {
         if (item.id !== action.id || item.phase === action.targetPhaseId) return item
@@ -761,119 +780,15 @@ export function planReducer(state: PlanState, action: PlanAction): PlanState {
     case 'RESTORE_SHOPPING_ITEM': {
       if (!state.plan) return state
       if (state.plan.shoppingItems.some((item) => item.id === action.item.id)) return state
-      const phases = getSortedShoppingPhases(state.plan)
-      if (!phases.some((p) => p.id === action.item.phase)) return state
+      const stages = getSortedTripStages(state.plan)
+      const validPhase =
+        action.item.phase === UNASSIGNED_SHOPPING_STAGE ||
+        stages.some((s) => s.id === action.item.phase)
+      if (!validPhase) return state
       const shoppingItems = state.plan.shoppingItems.slice()
       const targetIndex = Math.max(0, Math.min(action.index, shoppingItems.length))
       shoppingItems.splice(targetIndex, 0, action.item)
       return touchPlan(state, { ...state.plan, shoppingItems })
-    }
-
-    case 'ADD_ARRIVAL_STAGE': {
-      if (!state.plan || state.plan.isPackingLocked) return state
-      const stages = getSortedArrivalStages(state.plan)
-      const shortLabel = action.stage.shortLabel.trim()
-      const title = action.stage.title.trim()
-      if (!shortLabel || !title) return state
-      const id = action.stage.id ?? createId('stage')
-      if (id === 'vorab' || stages.some((s) => s.id === id)) return state
-      const newStage: ArrivalStageConfig = {
-        id,
-        shortLabel,
-        title,
-        order: stages.length,
-      }
-      if (action.stage.dateLabel !== undefined && action.stage.dateLabel.trim() !== '') {
-        newStage.dateLabel = action.stage.dateLabel.trim()
-      }
-      if (action.stage.hint !== undefined && action.stage.hint.trim() !== '') {
-        newStage.hint = action.stage.hint.trim()
-      }
-      return touchPlan(state, {
-        ...state.plan,
-        arrivalStages: [...stages, newStage],
-      })
-    }
-
-    case 'UPDATE_ARRIVAL_STAGE': {
-      if (!state.plan || state.plan.isPackingLocked) return state
-      const stages = getSortedArrivalStages(state.plan)
-      if (!stages.some((s) => s.id === action.id)) return state
-      const updated = stages.map((stage) => {
-        if (stage.id !== action.id) return stage
-        const next: ArrivalStageConfig = { ...stage, ...action.patch }
-        if (action.patch.shortLabel !== undefined) {
-          next.shortLabel = action.patch.shortLabel.trim() || stage.shortLabel
-        }
-        if (action.patch.title !== undefined) {
-          next.title = action.patch.title.trim() || stage.title
-        }
-        if ('dateLabel' in action.patch) {
-          if (action.patch.dateLabel !== undefined && action.patch.dateLabel.trim() !== '') {
-            next.dateLabel = action.patch.dateLabel.trim()
-          } else {
-            delete next.dateLabel
-          }
-        }
-        if ('hint' in action.patch) {
-          if (action.patch.hint !== undefined && action.patch.hint.trim() !== '') {
-            next.hint = action.patch.hint.trim()
-          } else {
-            delete next.hint
-          }
-        }
-        return next
-      })
-      return touchPlan(state, {
-        ...state.plan,
-        arrivalStages: updated,
-      })
-    }
-
-    case 'REORDER_ARRIVAL_STAGE': {
-      if (!state.plan || state.plan.isPackingLocked) return state
-      const sorted = getSortedArrivalStages(state.plan)
-      const index = sorted.findIndex((s) => s.id === action.id)
-      if (index === -1) return state
-      const targetIndex = action.direction === 'up' ? index - 1 : index + 1
-      if (targetIndex < 0 || targetIndex >= sorted.length) return state
-      const [moved] = sorted.splice(index, 1)
-      sorted.splice(targetIndex, 0, moved)
-      return touchPlan(state, {
-        ...state.plan,
-        arrivalStages: sorted.map((s, order) => ({ ...s, order })),
-      })
-    }
-
-    case 'DELETE_ARRIVAL_STAGE': {
-      if (!state.plan || state.plan.isPackingLocked) return state
-      const stages = getSortedArrivalStages(state.plan)
-      if (stages.length <= 1) return state
-      const remaining = stages.filter((s) => s.id !== action.id)
-      if (remaining.length === stages.length) return state
-
-      const tasksInStage = state.plan.planTasks.filter((task) => task.stage === action.id)
-      if (tasksInStage.length > 0) {
-        const targetExists =
-          action.targetStageId !== undefined &&
-          remaining.some((s) => s.id === action.targetStageId)
-        if (!targetExists) return state
-      }
-
-      const nextTasks =
-        tasksInStage.length > 0 && action.targetStageId
-          ? state.plan.planTasks.map((task) =>
-              task.stage === action.id
-                ? { ...task, stage: action.targetStageId as string }
-                : task,
-            )
-          : state.plan.planTasks
-
-      return touchPlan(state, {
-        ...state.plan,
-        arrivalStages: remaining.map((s, order) => ({ ...s, order })),
-        planTasks: nextTasks,
-      })
     }
 
     case 'TOGGLE_PLAN_TASK': {
@@ -887,7 +802,7 @@ export function planReducer(state: PlanState, action: PlanAction): PlanState {
     case 'ADD_PLAN_TASK': {
       if (!state.plan) return state
       if (action.task.stage !== 'vorab') {
-        const stages = getSortedArrivalStages(state.plan)
+        const stages = getSortedTripStages(state.plan)
         if (!stages.some((s) => s.id === action.task.stage)) return state
       }
       const newTask: PlanTask = {
@@ -898,6 +813,9 @@ export function planReducer(state: PlanState, action: PlanAction): PlanState {
       }
       if (action.task.timeWindow !== undefined && action.task.timeWindow.trim() !== '') {
         newTask.timeWindow = action.task.timeWindow.trim()
+      }
+      if (action.task.linkedStore !== undefined && action.task.linkedStore.trim() !== '') {
+        newTask.linkedStore = action.task.linkedStore.trim()
       }
       if (action.task.note !== undefined && action.task.note.trim() !== '') {
         newTask.note = action.task.note.trim()
@@ -911,7 +829,7 @@ export function planReducer(state: PlanState, action: PlanAction): PlanState {
     case 'UPDATE_PLAN_TASK': {
       if (!state.plan) return state
       if (action.patch.stage !== undefined && action.patch.stage !== 'vorab') {
-        const stages = getSortedArrivalStages(state.plan)
+        const stages = getSortedTripStages(state.plan)
         if (!stages.some((s) => s.id === action.patch.stage)) return state
       }
       const planTasks = state.plan.planTasks.map((task) => {
@@ -922,6 +840,13 @@ export function planReducer(state: PlanState, action: PlanAction): PlanState {
           delete next.timeWindow
         } else if (action.patch.timeWindow !== undefined) {
           next.timeWindow = action.patch.timeWindow.trim()
+        }
+        if ('linkedStore' in action.patch) {
+          if (action.patch.linkedStore !== undefined && action.patch.linkedStore.trim() !== '') {
+            next.linkedStore = action.patch.linkedStore.trim()
+          } else {
+            delete next.linkedStore
+          }
         }
         if (action.patch.note !== undefined && action.patch.note.trim() === '') {
           delete next.note
@@ -936,17 +861,28 @@ export function planReducer(state: PlanState, action: PlanAction): PlanState {
     case 'MOVE_PLAN_TASK': {
       if (!state.plan || state.plan.isPackingLocked) return state
       if (action.targetStageId !== 'vorab') {
-        const stages = getSortedArrivalStages(state.plan)
+        const stages = getSortedTripStages(state.plan)
         if (!stages.some((s) => s.id === action.targetStageId)) return state
       }
-      let changed = false
-      const planTasks = state.plan.planTasks.map((task) => {
-        if (task.id !== action.id || task.stage === action.targetStageId) return task
-        changed = true
-        return { ...task, stage: action.targetStageId }
-      })
-      if (!changed) return state
-      return touchPlan(state, { ...state.plan, planTasks })
+      const existing = state.plan.planTasks.find((t) => t.id === action.id)
+      if (!existing || existing.stage === action.targetStageId) return state
+
+      const planTasks = state.plan.planTasks.map((task) =>
+        task.id === action.id ? { ...task, stage: action.targetStageId } : task,
+      )
+
+      // Verknüpfte Einkaufsartikel des Stopps automatisch mit in die Zieletappe umziehen
+      let shoppingItems = state.plan.shoppingItems
+      if (existing.linkedStore && existing.linkedStore.trim() !== '') {
+        const storeKey = normalizeStoreKey(existing.linkedStore)
+        shoppingItems = state.plan.shoppingItems.map((item) =>
+          item.phase === existing.stage && normalizeStoreKey(item.store) === storeKey
+            ? { ...item, phase: action.targetStageId }
+            : item,
+        )
+      }
+
+      return touchPlan(state, { ...state.plan, planTasks, shoppingItems })
     }
 
     case 'DELETE_PLAN_TASK': {
@@ -960,7 +896,7 @@ export function planReducer(state: PlanState, action: PlanAction): PlanState {
       if (!state.plan) return state
       if (state.plan.planTasks.some((task) => task.id === action.task.id)) return state
       if (action.task.stage !== 'vorab') {
-        const stages = getSortedArrivalStages(state.plan)
+        const stages = getSortedTripStages(state.plan)
         if (!stages.some((s) => s.id === action.task.stage)) return state
       }
       const planTasks = state.plan.planTasks.slice()

@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Trash2, X } from 'lucide-react'
-import type { ShoppingItem, ShoppingPhase, ShoppingPhaseConfig } from '../../types.ts'
+import { UNASSIGNED_SHOPPING_STAGE } from '../../types.ts'
+import type { ShoppingItem, ShoppingPhase, TripStage } from '../../types.ts'
 
 export interface ShoppingItemPatch {
   name: string
@@ -13,7 +14,7 @@ export interface ShoppingItemPatch {
 interface ShoppingItemModalProps {
   open: boolean
   item: ShoppingItem | null
-  phases: ShoppingPhaseConfig[]
+  stages: TripStage[]
   existingStores: string[]
   onClose: () => void
   onSave: (id: string, patch: ShoppingItemPatch) => void
@@ -22,7 +23,7 @@ interface ShoppingItemModalProps {
 
 function ShoppingItemModalForm({
   item,
-  phases,
+  stages,
   existingStores,
   onClose,
   onSave,
@@ -112,7 +113,7 @@ function ShoppingItemModalForm({
                 htmlFor="shop-edit-phase"
                 className="mb-1 block text-xs font-medium text-[var(--ink-secondary)]"
               >
-                Einkaufs-Phase
+                Etappe
               </label>
               <select
                 id="shop-edit-phase"
@@ -121,9 +122,10 @@ function ShoppingItemModalForm({
                 onChange={(e) => setPhase(e.target.value as ShoppingPhase)}
                 className="min-h-[44px] w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 text-sm text-[var(--ink-primary)]"
               >
-                {phases.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.shortLabel} · {p.title}
+                <option value={UNASSIGNED_SHOPPING_STAGE}>Noch nicht eingeplant</option>
+                {stages.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.shortLabel} · {s.title}
                   </option>
                 ))}
               </select>
@@ -215,7 +217,7 @@ export function ShoppingItemModal(props: ShoppingItemModalProps) {
     <ShoppingItemModalForm
       key={props.item.id}
       item={props.item}
-      phases={props.phases}
+      stages={props.stages}
       existingStores={props.existingStores}
       onClose={props.onClose}
       onSave={props.onSave}
