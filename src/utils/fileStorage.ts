@@ -5,6 +5,7 @@ import {
   ITEM_SUB_TYPES,
   PACKING_MODES,
   PACKING_PURPOSES,
+  WEEKDAYS,
 } from '../types.ts'
 import type {
   ArrivalStageConfig,
@@ -17,8 +18,12 @@ import type {
   PortablePlanFile,
   ShoppingItem,
   ShoppingPhaseConfig,
+  StoreLocation,
+  TimeRange,
+  Weekday,
   WorkingCacheRecord,
 } from '../types.ts'
+import { isValidTimeRange, parseTimeToMinutes } from './storeHours.ts'
 
 const LOCAL_STORAGE_KEY = 'oslo-planner-working-cache-v1'
 const IDB_NAME = 'oslo-planner-cache'
@@ -329,6 +334,33 @@ export function validatePortablePlanFile(input: unknown): PlanValidationResult {
         return
       }
 
+      if (raw.plannedDay !== undefined && !isOneOf(WEEKDAYS, raw.plannedDay)) {
+        errors.push(`${prefix}.plannedDay ist ungültig (${String(raw.plannedDay)}).`)
+        return
+      }
+      const hasStart = raw.windowStart !== undefined
+      const hasEnd = raw.windowEnd !== undefined
+      if (hasStart !== hasEnd) {
+        errors.push(
+          `${prefix}: "windowStart" und "windowEnd" müssen beide angegeben oder beide leer sein.`,
+        )
+        return
+      }
+      if (hasStart && hasEnd) {
+        if (typeof raw.windowStart !== 'string' || typeof raw.windowEnd !== 'string') {
+          errors.push(`${prefix}.windowStart / windowEnd müssen Strings im Format HH:MM sein.`)
+          return
+        }
+        const s = parseTimeToMinutes(raw.windowStart)
+        const e = parseTimeToMinutes(raw.windowEnd)
+        if (s === null || e === null || e <= s) {
+          errors.push(
+            `${prefix}: Ungültiges Zeitfenster (${raw.windowStart}–${raw.windowEnd}). Erwartet HH:MM mit Ende > Start.`,
+          )
+          return
+        }
+      }
+
       shoppingPhaseIds.add(raw.id)
       const entry: ShoppingPhaseConfig = {
         id: raw.id,
@@ -338,8 +370,133 @@ export function validatePortablePlanFile(input: unknown): PlanValidationResult {
       }
       if (raw.subtitle !== undefined && raw.subtitle.trim() !== '') entry.subtitle = raw.subtitle
       if (raw.hint !== undefined && raw.hint.trim() !== '') entry.hint = raw.hint
+      if (raw.plannedDay !== undefined) entry.plannedDay = raw.plannedDay
+      if (typeof raw.windowStart === 'string' && typeof raw.windowEnd === 'string') {
+        entry.windowStart = raw.windowStart
+        entry.windowEnd = raw.windowEnd
+      }
       shoppingPhases.push(entry)
     })
+  }
+
+  const stores: StoreLocation[] = []
+  const storeIds = new Set<string>()
+  const storeNamesLower = new Set<string>()
+  if (input.stores !== undefined) {
+    if (!Array.isArray(input.stores)) {
+      errors.push('Optionales Feld "stores" muss ein Array sein.')
+    } else {
+      input.stores.forEach((raw, index) => {
+        const prefix = `stores[${index}]`
+        if (!isRecord(raw)) {
+          errors.push(`${prefix} ist kein Objekt.`)
+          return
+        }
+        if (!isNonEmptyString(raw.id)) {
+          errors.push(`${prefix}.id fehlt oder ist leer.`)
+          return
+        }
+        if (storeIds.has(raw.id)) {
+          errors.push(`Doppelte Laden-ID "${raw.id}".`)
+          return
+        }
+        if (!isNonEmptyString(raw.name)) {
+          errors.push(`${prefix}.name fehlt oder ist leer.`)
+          return
+        }
+        const nameLower = raw.name.trim().toLocaleLowerCase('de')
+        if (storeNamesLower.has(nameLower)) {
+          errors.push(`Doppelter Ladenname "${raw.name}".`)
+          return
+        }
+        if (raw.address !== undefined && typeof raw.address !== 'string') {
+          errors.push(`${prefix}.address muss ein String sein.`)
+          return
+        }
+        if (raw.note !== undefined && typeof raw.note !== 'string') {
+          errors.push(`${prefix}.note muss ein String sein.`)
+          return
+        }
+        if (
+          raw.estimatedDurationMin !== undefined &&
+          (typeof raw.estimatedDurationMin !== 'number' ||
+            !Number.isFinite(raw.estimatedDurationMin) ||
+            raw.estimatedDurationMin <= 0)
+        ) {
+          errors.push(`${prefix}.estimatedDurationMin muss eine positive Zahl sein.`)
+          return
+        }
+        if (
+          raw.lat !== undefined &&
+          (typeof raw.lat !== 'number' || !Number.isFinite(raw.lat) || raw.lat < -90 || raw.lat > 90)
+        ) {
+          errors.push(`${prefix}.lat muss zwischen -90 und 90 liegen.`)
+          return
+        }
+        if (
+          raw.lng !== undefined &&
+          (typeof raw.lng !== 'number' ||
+            !Number.isFinite(raw.lng) ||
+            raw.lng < -180 ||
+            raw.lng > 180)
+        ) {
+          errors.push(`${prefix}.lng muss zwischen -180 und 180 liegen.`)
+          return
+        }
+
+        let cleanHours: Partial<Record<Weekday, TimeRange | null>> | undefined
+        if (raw.openingHours !== undefined) {
+          if (!isRecord(raw.openingHours)) {
+            errors.push(`${prefix}.openingHours muss ein Objekt sein.`)
+            return
+          }
+          cleanHours = {}
+          for (const [dayKey, value] of Object.entries(raw.openingHours)) {
+            if (!isOneOf(WEEKDAYS, dayKey)) {
+              errors.push(`${prefix}.openingHours enthält ungültigen Tag "${dayKey}".`)
+              return
+            }
+            if (value === null) {
+              cleanHours[dayKey] = null
+            } else if (
+              isRecord(value) &&
+              typeof value.open === 'string' &&
+              typeof value.close === 'string' &&
+              isValidTimeRange({ open: value.open, close: value.close })
+            ) {
+              cleanHours[dayKey] = { open: value.open, close: value.close }
+            } else {
+              errors.push(
+                `${prefix}.openingHours.${dayKey} muss null oder { open, close } (HH:MM, close > open) sein.`,
+              )
+              return
+            }
+          }
+        }
+
+        storeIds.add(raw.id)
+        storeNamesLower.add(nameLower)
+        const entry: StoreLocation = {
+          id: raw.id,
+          name: raw.name.trim(),
+        }
+        if (raw.address !== undefined && raw.address.trim() !== '') {
+          entry.address = raw.address.trim()
+        }
+        if (cleanHours !== undefined && Object.keys(cleanHours).length > 0) {
+          entry.openingHours = cleanHours
+        }
+        if (raw.estimatedDurationMin !== undefined) {
+          entry.estimatedDurationMin = raw.estimatedDurationMin
+        }
+        if (raw.lat !== undefined) entry.lat = raw.lat
+        if (raw.lng !== undefined) entry.lng = raw.lng
+        if (raw.note !== undefined && raw.note.trim() !== '') {
+          entry.note = raw.note.trim()
+        }
+        stores.push(entry)
+      })
+    }
   }
 
   const shoppingItems: ShoppingItem[] = []
@@ -535,6 +692,9 @@ export function validatePortablePlanFile(input: unknown): PlanValidationResult {
     arrivalStages,
     planTasks,
   }
+  if (stores.length > 0) {
+    data.stores = stores
+  }
   if (input.lockedAt !== undefined) {
     data.lockedAt = input.lockedAt as string
   }
@@ -626,8 +786,51 @@ export function sanitizePortablePlan(plan: PortablePlanFile): PortablePlanFile {
         if (phase.hint !== undefined && phase.hint.trim() !== '') {
           entry.hint = phase.hint.trim()
         }
+        if (phase.plannedDay !== undefined) {
+          entry.plannedDay = phase.plannedDay
+        }
+        if (
+          phase.windowStart !== undefined &&
+          phase.windowStart.trim() !== '' &&
+          phase.windowEnd !== undefined &&
+          phase.windowEnd.trim() !== ''
+        ) {
+          entry.windowStart = phase.windowStart.trim()
+          entry.windowEnd = phase.windowEnd.trim()
+        }
         return entry
       })
+  }
+
+  if (plan.stores && plan.stores.length > 0) {
+    clean.stores = plan.stores.map((store) => {
+      const entry: StoreLocation = {
+        id: store.id,
+        name: store.name.trim(),
+      }
+      if (store.address !== undefined && store.address.trim() !== '') {
+        entry.address = store.address.trim()
+      }
+      if (store.openingHours && Object.keys(store.openingHours).length > 0) {
+        const hours: Partial<Record<Weekday, TimeRange | null>> = {}
+        for (const day of WEEKDAYS) {
+          if (day in store.openingHours) {
+            const val = store.openingHours[day]
+            hours[day] = val ? { open: val.open.trim(), close: val.close.trim() } : null
+          }
+        }
+        if (Object.keys(hours).length > 0) entry.openingHours = hours
+      }
+      if (store.estimatedDurationMin !== undefined) {
+        entry.estimatedDurationMin = store.estimatedDurationMin
+      }
+      if (store.lat !== undefined) entry.lat = store.lat
+      if (store.lng !== undefined) entry.lng = store.lng
+      if (store.note !== undefined && store.note.trim() !== '') {
+        entry.note = store.note.trim()
+      }
+      return entry
+    })
   }
 
   if (plan.arrivalStages && plan.arrivalStages.length > 0) {

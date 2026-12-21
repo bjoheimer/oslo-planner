@@ -198,6 +198,8 @@ test.describe('Desktop (1440×900)', () => {
     expect(downloadPath).toBeTruthy()
     const rawJson = await fs.readFile(downloadPath!, 'utf8')
     expect(rawJson).toContain('\n  "schemaVersion": 1,')
+    expect(rawJson).toContain('"stores": [')
+    expect(rawJson).toContain('"windowStart": "09:00"')
     expect(rawJson).toContain('Export-Test-Item')
     expect(rawJson).toContain('"estimatedWeightG": 1500')
     expect(rawJson).toContain('"estimatedVolumeL": 4.5')
@@ -356,6 +358,38 @@ test.describe('Desktop (1440×900)', () => {
     await page.locator('aside nav button', { hasText: 'Einkaufen' }).click()
     await expect(page.getByTestId('shopping-board')).toHaveCount(0)
     await expect(page.getByTestId('manage-shopping-phases-btn')).toHaveCount(0)
+    await expect(page.getByTestId('manage-stores-btn')).toHaveCount(0)
+
+    // Im fixierten Modus bleibt die schreibgeschützte Timeline erreichbar (ohne Edit-Controls)
+    await page.getByTestId('shopping-view-timeline').click()
+    await expect(page.getByTestId('shopping-timeline')).toBeVisible()
+    await expect(page.locator('[data-testid^="timeline-edit-store-"]')).toHaveCount(0)
+    await expect(page.getByTestId('timeline-edit-phase-window')).toHaveCount(0)
+
+    // Entsperren, um Öffnungszeiten-Bearbeitung & Timeline-Interaktion zu testen
+    await page.getByTestId('desktop-lock-toggle').click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Zum Bearbeiten entsperren' }).click()
+    await page.getByTestId('shopping-view-timeline').click()
+    await expect(page.getByTestId('shopping-timeline')).toBeVisible()
+    await expect(page.getByTestId('timeline-store-IKEA Furuset')).toContainText('10:00–11:40')
+    await expect(page.getByTestId('timeline-store-IKEA Furuset')).toContainText('1 Std. 40 Min.')
+    await expect(page.getByTestId('timeline-store-Supermarkt')).toContainText('09:00–11:40')
+    await expect(page.getByTestId('timeline-store-Supermarkt')).toContainText('2 Std. 40 Min.')
+
+    // Sonntag: alle 3 Phase-A-Läden geschlossen
+    await page.getByTestId('timeline-day-su').click()
+    await expect(page.getByTestId('timeline-store-IKEA Furuset')).toContainText('Geschlossen')
+    await expect(page.getByTestId('timeline-store-Normal')).toContainText('Geschlossen')
+    await expect(page.getByTestId('timeline-store-Supermarkt')).toContainText('Geschlossen')
+
+    // Samstag: IKEA Furuset ab 11:00 -> nur 40 Min. (< 60 Min. Dauer) => "Zeit knapp"
+    await page.getByTestId('timeline-day-sa').click()
+    await page.getByTestId('timeline-edit-store-IKEA Furuset').click()
+    await page.getByTestId('store-day-sa-open').fill('11:00')
+    await page.getByTestId('store-modal-submit').click()
+    await expect(page.getByTestId('timeline-store-IKEA Furuset')).toContainText('11:00–11:40')
+    await expect(page.getByTestId('timeline-store-IKEA Furuset')).toContainText('40 Min.')
+    await expect(page.getByTestId('timeline-store-IKEA Furuset')).toContainText('Zeit knapp')
 
     // Rechtliches-Modal: Impressum, Datenschutz & Lizenzen prüfen
     await page.getByTestId('legal-link-impressum').click()
@@ -443,6 +477,23 @@ test.describe('Mobile (390×844)', () => {
       'aria-pressed',
       'true',
     )
+
+    // Mobile Timeline ("Zeiten") ohne horizontalen Overflow prüfen
+    await page.getByTestId('mobile-shopping-view-timeline').click()
+    await expect(page.getByTestId('mobile-shopping-timeline')).toBeVisible()
+    await expect(page.getByTestId('mobile-timeline-store-IKEA Furuset')).toBeVisible()
+    await expect(page.getByTestId('mobile-timeline-store-Normal')).toBeVisible()
+    await expect(page.getByTestId('mobile-timeline-store-Supermarkt')).toBeVisible()
+    const timelineNoOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    )
+    expect(timelineNoOverflow, 'Horizontaler Overflow in mobiler Timeline').toBe(true)
+
+    await page.getByTestId('timeline-day-su').click()
+    await expect(page.getByTestId('mobile-timeline-store-IKEA Furuset')).toContainText(
+      'Geschlossen',
+    )
+    await page.getByTestId('mobile-shopping-view-focus').click()
 
     // Reload -> Working-Cache bewahrt Haken
     await page.reload({ waitUntil: 'networkidle' })

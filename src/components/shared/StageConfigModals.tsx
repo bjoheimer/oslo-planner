@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ArrowDown, ArrowUp, Pencil, Plus, Trash2, X } from 'lucide-react'
+import { WEEKDAYS, WEEKDAY_LONG_LABELS } from '../../types.ts'
+import type { Weekday } from '../../types.ts'
+import { parseTimeToMinutes } from '../../utils/storeHours.ts'
 
 export interface StageConfigEntry {
   id: string
@@ -8,6 +11,9 @@ export interface StageConfigEntry {
   title: string
   secondary?: string
   hint?: string
+  plannedDay?: Weekday
+  windowStart?: string
+  windowEnd?: string
   order: number
 }
 
@@ -16,6 +22,9 @@ export interface StageConfigPayload {
   title: string
   secondary?: string
   hint?: string
+  plannedDay?: Weekday
+  windowStart?: string
+  windowEnd?: string
 }
 
 interface StageEditModalProps {
@@ -28,6 +37,7 @@ interface StageEditModalProps {
   secondaryLabel: string
   secondaryPlaceholder: string
   hintPlaceholder: string
+  enableTimeWindow?: boolean
   onClose: () => void
   onSubmit: (payload: StageConfigPayload, id?: string) => void
 }
@@ -41,6 +51,7 @@ function StageEditModalForm({
   secondaryLabel,
   secondaryPlaceholder,
   hintPlaceholder,
+  enableTimeWindow = false,
   onClose,
   onSubmit,
 }: Omit<StageEditModalProps, 'open'>) {
@@ -48,6 +59,9 @@ function StageEditModalForm({
   const [title, setTitle] = useState(initial?.title ?? '')
   const [secondary, setSecondary] = useState(initial?.secondary ?? '')
   const [hint, setHint] = useState(initial?.hint ?? '')
+  const [plannedDay, setPlannedDay] = useState<Weekday | ''>(initial?.plannedDay ?? '')
+  const [windowStart, setWindowStart] = useState(initial?.windowStart ?? '')
+  const [windowEnd, setWindowEnd] = useState(initial?.windowEnd ?? '')
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
@@ -59,20 +73,39 @@ function StageEditModalForm({
 
   const trimmedShort = shortLabel.trim()
   const trimmedTitle = title.trim()
-  const canSubmit = trimmedShort.length > 0 && trimmedTitle.length > 0
+  const startVal = windowStart.trim()
+  const endVal = windowEnd.trim()
+
+  let timeWindowError = ''
+  if (enableTimeWindow && (startVal !== '' || endVal !== '')) {
+    if (startVal === '' || endVal === '') {
+      timeWindowError = 'Bitte Start- und Endzeit angeben oder beide Felder leer lassen.'
+    } else {
+      const s = parseTimeToMinutes(startVal)
+      const e = parseTimeToMinutes(endVal)
+      if (s === null || e === null || e <= s) {
+        timeWindowError = 'Die Endzeit muss nach der Startzeit liegen.'
+      }
+    }
+  }
+
+  const canSubmit = trimmedShort.length > 0 && trimmedTitle.length > 0 && timeWindowError === ''
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault()
     if (!canSubmit) return
-    onSubmit(
-      {
-        shortLabel: trimmedShort,
-        title: trimmedTitle,
-        secondary: secondary.trim(),
-        hint: hint.trim(),
-      },
-      initial?.id,
-    )
+    const payload: StageConfigPayload = {
+      shortLabel: trimmedShort,
+      title: trimmedTitle,
+      secondary: secondary.trim(),
+      hint: hint.trim(),
+    }
+    if (enableTimeWindow) {
+      payload.plannedDay = plannedDay === '' ? undefined : plannedDay
+      payload.windowStart = startVal
+      payload.windowEnd = endVal
+    }
+    onSubmit(payload, initial?.id)
     onClose()
   }
 
@@ -183,6 +216,77 @@ function StageEditModalForm({
             />
           </div>
 
+          {enableTimeWindow && (
+            <fieldset className="space-y-2.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)]/60 p-3">
+              <legend className="px-1 text-xs font-semibold text-[var(--ink-secondary)]">
+                Geplantes Zeitfenster (optional)
+              </legend>
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                <div>
+                  <label
+                    htmlFor="stage-edit-day"
+                    className="mb-1 block text-xs font-medium text-[var(--ink-secondary)]"
+                  >
+                    Wochentag
+                  </label>
+                  <select
+                    id="stage-edit-day"
+                    data-testid="stage-modal-day"
+                    value={plannedDay}
+                    onChange={(e) => setPlannedDay(e.target.value as Weekday | '')}
+                    className="min-h-[44px] w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 text-sm text-[var(--ink-primary)]"
+                  >
+                    <option value="">Keiner</option>
+                    {WEEKDAYS.map((day) => (
+                      <option key={day} value={day}>
+                        {WEEKDAY_LONG_LABELS[day]}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="stage-edit-window-start"
+                    className="mb-1 block text-xs font-medium text-[var(--ink-secondary)]"
+                  >
+                    Von
+                  </label>
+                  <input
+                    id="stage-edit-window-start"
+                    data-testid="stage-modal-window-start"
+                    type="time"
+                    value={windowStart}
+                    onChange={(e) => setWindowStart(e.target.value)}
+                    className="min-h-[44px] w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 text-sm tabular-nums text-[var(--ink-primary)]"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="stage-edit-window-end"
+                    className="mb-1 block text-xs font-medium text-[var(--ink-secondary)]"
+                  >
+                    Bis
+                  </label>
+                  <input
+                    id="stage-edit-window-end"
+                    data-testid="stage-modal-window-end"
+                    type="time"
+                    value={windowEnd}
+                    onChange={(e) => setWindowEnd(e.target.value)}
+                    className="min-h-[44px] w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 text-sm tabular-nums text-[var(--ink-primary)]"
+                  />
+                </div>
+              </div>
+              {timeWindowError && (
+                <p role="alert" className="text-xs font-medium text-[var(--signal-danger)]">
+                  {timeWindowError}
+                </p>
+              )}
+            </fieldset>
+          )}
+
           <div className="flex items-center justify-end gap-2 pt-2">
             <button
               type="button"
@@ -220,6 +324,7 @@ export function StageEditModal(props: StageEditModalProps) {
       secondaryLabel={props.secondaryLabel}
       secondaryPlaceholder={props.secondaryPlaceholder}
       hintPlaceholder={props.hintPlaceholder}
+      enableTimeWindow={props.enableTimeWindow}
       onClose={props.onClose}
       onSubmit={props.onSubmit}
     />

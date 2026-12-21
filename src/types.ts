@@ -89,6 +89,46 @@ export interface PackingItem {
   packedReturn: boolean
 }
 
+export const WEEKDAYS = ['mo', 'tu', 'we', 'th', 'fr', 'sa', 'su'] as const
+
+export type Weekday = (typeof WEEKDAYS)[number]
+
+export const WEEKDAY_LABELS: Record<Weekday, string> = {
+  mo: 'Mo',
+  tu: 'Di',
+  we: 'Mi',
+  th: 'Do',
+  fr: 'Fr',
+  sa: 'Sa',
+  su: 'So',
+}
+
+export const WEEKDAY_LONG_LABELS: Record<Weekday, string> = {
+  mo: 'Montag',
+  tu: 'Dienstag',
+  we: 'Mittwoch',
+  th: 'Donnerstag',
+  fr: 'Freitag',
+  sa: 'Samstag',
+  su: 'Sonntag',
+}
+
+export interface TimeRange {
+  open: string
+  close: string
+}
+
+export interface StoreLocation {
+  id: string
+  name: string
+  address?: string
+  openingHours?: Partial<Record<Weekday, TimeRange | null>>
+  estimatedDurationMin?: number
+  lat?: number
+  lng?: number
+  note?: string
+}
+
 export type ShoppingPhase = string
 
 export interface ShoppingPhaseConfig {
@@ -97,6 +137,9 @@ export interface ShoppingPhaseConfig {
   title: string
   subtitle?: string
   hint?: string
+  plannedDay?: Weekday
+  windowStart?: string
+  windowEnd?: string
   order: number
 }
 
@@ -107,6 +150,9 @@ export const DEFAULT_SHOPPING_PHASES: readonly ShoppingPhaseConfig[] = [
     title: 'Sa Vormittag',
     subtitle: '02.01., 09:00–11:40 · Vor Schlüssel',
     hint: 'Cluster Furuset / Alnabru (IKEA Furuset ab 10:00, Coop Obs ab 08:00, Normal im Furuset Senter ab 10:00).',
+    plannedDay: 'sa',
+    windowStart: '09:00',
+    windowEnd: '11:40',
     order: 0,
   },
   {
@@ -115,6 +161,9 @@ export const DEFAULT_SHOPPING_PHASES: readonly ShoppingPhaseConfig[] = [
     title: 'Sa Nachmittag',
     subtitle: '02.01., 15:00–18:00 · Nach Zimmer-Check',
     hint: 'Erst im Wohnheim prüfen, was da ist – Supermarkt-Einkauf ist Pflicht vor dem geschlossenen Sonntag!',
+    plannedDay: 'sa',
+    windowStart: '15:00',
+    windowEnd: '18:00',
     order: 1,
   },
   {
@@ -123,6 +172,9 @@ export const DEFAULT_SHOPPING_PHASES: readonly ShoppingPhaseConfig[] = [
     title: 'Erste Woche',
     subtitle: '04.–10.01. · Winter & Sport',
     hint: 'Brodder bei Glätte + Supplements (Online-Shops oder vor Ort in Oslo).',
+    plannedDay: 'mo',
+    windowStart: '10:00',
+    windowEnd: '18:00',
     order: 2,
   },
   {
@@ -131,6 +183,9 @@ export const DEFAULT_SHOPPING_PHASES: readonly ShoppingPhaseConfig[] = [
     title: 'Sommer',
     subtitle: 'Mai/Juni · Nordnorwegen-Roadtrip',
     hint: 'Erst kurz vor dem Sommer-Roadtrip besorgen.',
+    plannedDay: 'sa',
+    windowStart: '10:00',
+    windowEnd: '16:00',
     order: 3,
   },
 ]
@@ -246,6 +301,7 @@ export interface PortablePlanFile {
   containers: Container[]
   packingItems: PackingItem[]
   shoppingPhases?: ShoppingPhaseConfig[]
+  stores?: StoreLocation[]
   shoppingItems: ShoppingItem[]
   arrivalStages?: ArrivalStageConfig[]
   planTasks: PlanTask[]

@@ -13,6 +13,7 @@ import type {
   PortablePlanFile,
   ShoppingItem,
   ShoppingPhaseConfig,
+  StoreLocation,
 } from '../types.ts'
 
 export type ToastTone = 'info' | 'success' | 'warning' | 'error'
@@ -114,6 +115,12 @@ export type PlanAction =
     }
   | { type: 'REORDER_SHOPPING_PHASE'; id: string; direction: 'up' | 'down' }
   | { type: 'DELETE_SHOPPING_PHASE'; id: string; targetPhaseId?: string }
+  | {
+      type: 'UPSERT_STORE'
+      store: Omit<StoreLocation, 'id'> & { id?: string }
+      previousName?: string
+    }
+  | { type: 'DELETE_STORE'; id: string }
   | { type: 'TOGGLE_SHOPPING_ITEM'; id: string }
   | { type: 'ADD_SHOPPING_ITEM'; item: Omit<ShoppingItem, 'id' | 'bought'> & { id?: string } }
   | { type: 'UPDATE_SHOPPING_ITEM'; id: string; patch: Partial<Omit<ShoppingItem, 'id'>> }
@@ -486,6 +493,18 @@ export function planReducer(state: PlanState, action: PlanAction): PlanState {
       if (action.phase.hint !== undefined && action.phase.hint.trim() !== '') {
         newPhase.hint = action.phase.hint.trim()
       }
+      if (action.phase.plannedDay !== undefined) {
+        newPhase.plannedDay = action.phase.plannedDay
+      }
+      if (
+        action.phase.windowStart !== undefined &&
+        action.phase.windowStart.trim() !== '' &&
+        action.phase.windowEnd !== undefined &&
+        action.phase.windowEnd.trim() !== ''
+      ) {
+        newPhase.windowStart = action.phase.windowStart.trim()
+        newPhase.windowEnd = action.phase.windowEnd.trim()
+      }
       return touchPlan(state, {
         ...state.plan,
         shoppingPhases: [...phases, newPhase],
@@ -517,6 +536,24 @@ export function planReducer(state: PlanState, action: PlanAction): PlanState {
             next.hint = action.patch.hint.trim()
           } else {
             delete next.hint
+          }
+        }
+        if ('plannedDay' in action.patch) {
+          if (action.patch.plannedDay !== undefined) {
+            next.plannedDay = action.patch.plannedDay
+          } else {
+            delete next.plannedDay
+          }
+        }
+        if ('windowStart' in action.patch || 'windowEnd' in action.patch) {
+          const start = action.patch.windowStart?.trim() ?? ''
+          const end = action.patch.windowEnd?.trim() ?? ''
+          if (start !== '' && end !== '') {
+            next.windowStart = start
+            next.windowEnd = end
+          } else {
+            delete next.windowStart
+            delete next.windowEnd
           }
         }
         return next
@@ -571,6 +608,84 @@ export function planReducer(state: PlanState, action: PlanAction): PlanState {
         shoppingPhases: remaining.map((p, order) => ({ ...p, order })),
         shoppingItems: nextItems,
       })
+    }
+
+    case 'UPSERT_STORE': {
+      if (!state.plan || state.plan.isPackingLocked) return state
+      const trimmedName = action.store.name.trim()
+      if (!trimmedName) return state
+      const currentStores = state.plan.stores ? state.plan.stores.slice() : []
+      const nameLower = trimmedName.toLocaleLowerCase('de')
+
+      let existingIndex = action.store.id
+        ? currentStores.findIndex((s) => s.id === action.store.id)
+        : -1
+      if (existingIndex === -1) {
+        existingIndex = currentStores.findIndex(
+          (s) => s.name.trim().toLocaleLowerCase('de') === nameLower,
+        )
+      }
+
+      const cleanStore: StoreLocation = {
+        id:
+          existingIndex !== -1
+            ? currentStores[existingIndex].id
+            : (action.store.id ?? createId('store')),
+        name: trimmedName,
+      }
+      if (action.store.address !== undefined && action.store.address.trim() !== '') {
+        cleanStore.address = action.store.address.trim()
+      }
+      if (action.store.openingHours && Object.keys(action.store.openingHours).length > 0) {
+        cleanStore.openingHours = action.store.openingHours
+      }
+      if (
+        action.store.estimatedDurationMin !== undefined &&
+        Number.isFinite(action.store.estimatedDurationMin) &&
+        action.store.estimatedDurationMin > 0
+      ) {
+        cleanStore.estimatedDurationMin = action.store.estimatedDurationMin
+      }
+      if (action.store.lat !== undefined) cleanStore.lat = action.store.lat
+      if (action.store.lng !== undefined) cleanStore.lng = action.store.lng
+      if (action.store.note !== undefined && action.store.note.trim() !== '') {
+        cleanStore.note = action.store.note.trim()
+      }
+
+      if (existingIndex !== -1) {
+        currentStores[existingIndex] = cleanStore
+      } else {
+        currentStores.push(cleanStore)
+      }
+
+      let nextItems = state.plan.shoppingItems
+      const prevName = action.previousName?.trim()
+      if (prevName && prevName !== trimmedName) {
+        nextItems = state.plan.shoppingItems.map((item) =>
+          item.store === prevName ? { ...item, store: trimmedName } : item,
+        )
+      }
+
+      return touchPlan(state, {
+        ...state.plan,
+        stores: currentStores,
+        shoppingItems: nextItems,
+      })
+    }
+
+    case 'DELETE_STORE': {
+      if (!state.plan || state.plan.isPackingLocked) return state
+      if (!state.plan.stores || state.plan.stores.length === 0) return state
+      const remaining = state.plan.stores.filter((s) => s.id !== action.id)
+      if (remaining.length === state.plan.stores.length) return state
+      const nextPlan: PortablePlanFile = {
+        ...state.plan,
+        stores: remaining.length > 0 ? remaining : undefined,
+      }
+      if (nextPlan.stores === undefined) {
+        delete nextPlan.stores
+      }
+      return touchPlan(state, nextPlan)
     }
 
     case 'TOGGLE_SHOPPING_ITEM': {

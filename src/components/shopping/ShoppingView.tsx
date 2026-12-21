@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import {
   Check,
+  Clock,
   Columns3,
   Eye,
   EyeOff,
@@ -13,17 +14,26 @@ import {
   Store,
 } from 'lucide-react'
 import { usePlan } from '../../state/usePlan.ts'
-import { getSortedShoppingPhases } from '../../types.ts'
-import type { ShoppingItem, ShoppingPhase, ShoppingPhaseConfig } from '../../types.ts'
+import { getSortedShoppingPhases, WEEKDAY_LABELS } from '../../types.ts'
+import type {
+  ShoppingItem,
+  ShoppingPhase,
+  ShoppingPhaseConfig,
+  StoreLocation,
+} from '../../types.ts'
 import {
   DeleteStageModal,
   StageEditModal,
   StageManagerModal,
 } from '../shared/StageConfigModals.tsx'
 import type { StageConfigEntry, StageConfigPayload } from '../shared/StageConfigModals.tsx'
+import { evaluateStoreForDay, findStoreByName } from '../../utils/storeHours.ts'
 import { ShoppingBoardView } from './ShoppingBoardView.tsx'
 import { ShoppingItemModal } from './ShoppingItemModal.tsx'
 import type { ShoppingItemPatch } from './ShoppingItemModal.tsx'
+import { ShoppingTimelineView } from './ShoppingTimelineView.tsx'
+import { StoreEditModal, StoreManagerModal } from './StoreConfigModal.tsx'
+import type { StoreUpsertPayload } from './StoreConfigModal.tsx'
 
 interface ShoppingViewProps {
   hideCompleted: boolean
@@ -37,6 +47,9 @@ function toStageEntry(phase: ShoppingPhaseConfig): StageConfigEntry {
     title: phase.title,
     secondary: phase.subtitle,
     hint: phase.hint,
+    plannedDay: phase.plannedDay,
+    windowStart: phase.windowStart,
+    windowEnd: phase.windowEnd,
     order: phase.order,
   }
 }
@@ -47,8 +60,10 @@ export function ShoppingView({ hideCompleted, onToggleHideCompleted }: ShoppingV
   const isLocked = plan.isPackingLocked
 
   const phases = useMemo(() => getSortedShoppingPhases(plan), [plan])
+  const stores = useMemo(() => plan.stores ?? [], [plan.stores])
 
-  const [viewMode, setViewMode] = useState<'board' | 'focus'>('board')
+  const [viewMode, setViewMode] = useState<'board' | 'focus' | 'timeline'>('board')
+  const [mobileViewMode, setMobileViewMode] = useState<'focus' | 'timeline'>('focus')
   const [activePhase, setActivePhase] = useState<ShoppingPhase>(phases[0]?.id ?? '')
   const [selectedStore, setSelectedStore] = useState<string>('all')
   const [quickName, setQuickName] = useState('')
@@ -56,6 +71,12 @@ export function ShoppingView({ hideCompleted, onToggleHideCompleted }: ShoppingV
   const [editingItem, setEditingItem] = useState<ShoppingItem | null>(null)
 
   const [managerOpen, setManagerOpen] = useState(false)
+  const [storeManagerOpen, setStoreManagerOpen] = useState(false)
+  const [storeModalState, setStoreModalState] = useState<{
+    open: boolean
+    store: StoreLocation | null
+    initialName: string
+  }>({ open: false, store: null, initialName: '' })
   const [phaseModalState, setPhaseModalState] = useState<{
     open: boolean
     mode: 'create' | 'edit'
@@ -97,11 +118,19 @@ export function ShoppingView({ hideCompleted, onToggleHideCompleted }: ShoppingV
   }, [phases, plan.shoppingItems])
 
   const allKnownStores = useMemo(() => {
-    const stores: string[] = []
+    const names: string[] = []
     for (const item of plan.shoppingItems) {
-      if (!stores.includes(item.store)) stores.push(item.store)
+      if (!names.includes(item.store)) names.push(item.store)
     }
-    return stores
+    return names
+  }, [plan.shoppingItems])
+
+  const itemCountsByStore = useMemo(() => {
+    const map: Record<string, number> = {}
+    for (const item of plan.shoppingItems) {
+      map[item.store] = (map[item.store] ?? 0) + 1
+    }
+    return map
   }, [plan.shoppingItems])
 
   const phaseItems = useMemo(
@@ -173,7 +202,10 @@ export function ShoppingView({ hideCompleted, onToggleHideCompleted }: ShoppingV
       ? effectiveStoreInPhase
       : (availableStoresInPhase[0] ?? 'Supermarkt')
 
-  const showBoardOnDesktop = !isLocked && viewMode === 'board'
+  const effectiveDesktopView: 'board' | 'focus' | 'timeline' =
+    isLocked && viewMode === 'board' ? 'focus' : viewMode
+  const showBoardOnDesktop = effectiveDesktopView === 'board'
+  const showTimelineOnDesktop = effectiveDesktopView === 'timeline'
   const stageEntries = useMemo(() => phases.map(toStageEntry), [phases])
 
   function handleSelectPhase(phaseId: string) {
@@ -241,6 +273,9 @@ export function ShoppingView({ hideCompleted, onToggleHideCompleted }: ShoppingV
           title: payload.title,
           subtitle: payload.secondary,
           hint: payload.hint,
+          plannedDay: payload.plannedDay,
+          windowStart: payload.windowStart,
+          windowEnd: payload.windowEnd,
         },
       })
       showToast(`Phase „${payload.shortLabel} · ${payload.title}“ angelegt.`, 'success')
@@ -253,10 +288,52 @@ export function ShoppingView({ hideCompleted, onToggleHideCompleted }: ShoppingV
           title: payload.title,
           subtitle: payload.secondary,
           hint: payload.hint,
+          plannedDay: payload.plannedDay,
+          windowStart: payload.windowStart,
+          windowEnd: payload.windowEnd,
         },
       })
       showToast(`Phase „${payload.shortLabel} · ${payload.title}“ aktualisiert.`, 'success')
     }
+  }
+
+  function handleOpenEditStore(storeName: string) {
+    const existing = findStoreByName(stores, storeName) ?? null
+    setStoreModalState({
+      open: true,
+      store: existing,
+      initialName: existing ? existing.name : storeName,
+    })
+  }
+
+  function handleSaveStore(payload: StoreUpsertPayload, previousName?: string) {
+    dispatch({
+      type: 'UPSERT_STORE',
+      store: {
+        id: payload.id,
+        name: payload.name,
+        address: payload.address,
+        estimatedDurationMin: payload.estimatedDurationMin,
+        openingHours: payload.openingHours,
+        note: payload.note,
+      },
+      previousName,
+    })
+    showToast(`Laden „${payload.name}“ gespeichert.`, 'success')
+  }
+
+  function handleDeleteStore(id: string, name?: string) {
+    dispatch({ type: 'DELETE_STORE', id })
+    showToast(
+      name ? `Öffnungszeiten für „${name}“ entfernt.` : 'Öffnungszeiten entfernt.',
+      'info',
+    )
+  }
+
+  function handleJumpToStoreInFocus(storeName: string) {
+    setSelectedStore(storeName)
+    setViewMode('focus')
+    setMobileViewMode('focus')
   }
 
   function handleConfirmDeletePhase(stageId: string, targetPhaseId?: string) {
@@ -620,6 +697,9 @@ export function ShoppingView({ hideCompleted, onToggleHideCompleted }: ShoppingV
           <div className="space-y-4">
             {groupedByStore.map(({ store, items, stats }) => {
               const pct = stats.total > 0 ? Math.round((stats.done / stats.total) * 100) : 0
+              const storeMeta = findStoreByName(stores, store)
+              const phaseDay = phaseMeta?.plannedDay ?? 'sa'
+              const dayEval = evaluateStoreForDay(storeMeta, phaseDay)
               return (
                 <section
                   key={store}
@@ -627,14 +707,27 @@ export function ShoppingView({ hideCompleted, onToggleHideCompleted }: ShoppingV
                   className="overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)]"
                 >
                   <header className="border-b border-[var(--border-hairline)] bg-[var(--bg-canvas)]/75 px-4 py-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <h4 className="inline-flex min-w-0 items-center gap-2 text-sm font-bold text-[var(--ink-primary)]">
-                        <Store
-                          className="h-4 w-4 shrink-0 text-[var(--accent-plan)]"
-                          aria-hidden="true"
-                        />
-                        <span className="truncate">{store}</span>
-                      </h4>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex min-w-0 flex-wrap items-center gap-2">
+                        <h4 className="inline-flex min-w-0 items-center gap-2 text-sm font-bold text-[var(--ink-primary)]">
+                          <Store
+                            className="h-4 w-4 shrink-0 text-[var(--accent-plan)]"
+                            aria-hidden="true"
+                          />
+                          <span className="truncate">{store}</span>
+                        </h4>
+                        {dayEval.status === 'closed-day' && (
+                          <span className="rounded-full bg-[var(--signal-danger-tint)] px-2 py-0.5 text-[11px] font-semibold text-[var(--signal-danger)]">
+                            {WEEKDAY_LABELS[phaseDay]} geschlossen
+                          </span>
+                        )}
+                        {dayEval.range && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-subtle)] px-2 py-0.5 tabular-nums text-[11px] font-medium text-[var(--ink-secondary)]">
+                            <Clock className="h-3 w-3 shrink-0" aria-hidden="true" />
+                            {WEEKDAY_LABELS[phaseDay]} {dayEval.range.open}–{dayEval.range.close}
+                          </span>
+                        )}
+                      </div>
                       <span className="shrink-0 tabular-nums text-xs font-semibold text-[var(--ink-secondary)]">
                         {stats.done} / {stats.total}
                       </span>
@@ -714,22 +807,64 @@ export function ShoppingView({ hideCompleted, onToggleHideCompleted }: ShoppingV
 
   return (
     <div className="space-y-4">
-      {/* Desktop Toolbar (nur im Planungsmodus) */}
-      {!isLocked && (
-        <div className="hidden flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-2.5 lg:flex">
-          <div className="flex flex-wrap items-center gap-2">
-            <div
-              role="group"
-              aria-label="Ansicht wechseln"
-              className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-0.5"
-            >
+      {/* Mobile Umschalter: Liste | Zeiten */}
+      <div
+        role="tablist"
+        aria-label="Mobile Einkaufsansicht wählen"
+        className="grid grid-cols-2 gap-1 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1 lg:hidden"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mobileViewMode === 'focus'}
+          data-testid="mobile-shopping-view-focus"
+          onClick={() => setMobileViewMode('focus')}
+          className={`inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors ${
+            mobileViewMode === 'focus'
+              ? isLocked
+                ? 'bg-[var(--accent-lock)] text-white'
+                : 'bg-[var(--accent-plan)] text-white'
+              : 'text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]'
+          }`}
+        >
+          <ListChecks className="h-4 w-4 shrink-0" aria-hidden="true" />
+          Liste
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mobileViewMode === 'timeline'}
+          data-testid="mobile-shopping-view-timeline"
+          onClick={() => setMobileViewMode('timeline')}
+          className={`inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors ${
+            mobileViewMode === 'timeline'
+              ? isLocked
+                ? 'bg-[var(--accent-lock)] text-white'
+                : 'bg-[var(--accent-plan)] text-white'
+              : 'text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]'
+          }`}
+        >
+          <Clock className="h-4 w-4 shrink-0" aria-hidden="true" />
+          Zeiten
+        </button>
+      </div>
+
+      {/* Desktop Toolbar */}
+      <div className="hidden flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-2.5 lg:flex">
+        <div className="flex flex-wrap items-center gap-2">
+          <div
+            role="group"
+            aria-label="Ansicht wechseln"
+            className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-0.5"
+          >
+            {!isLocked && (
               <button
                 type="button"
                 data-testid="shopping-view-board"
-                aria-pressed={viewMode === 'board'}
+                aria-pressed={effectiveDesktopView === 'board'}
                 onClick={() => setViewMode('board')}
                 className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-md px-3 text-xs font-semibold transition-colors ${
-                  viewMode === 'board'
+                  effectiveDesktopView === 'board'
                     ? 'bg-[var(--accent-plan)] text-white'
                     : 'text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]'
                 }`}
@@ -737,75 +872,106 @@ export function ShoppingView({ hideCompleted, onToggleHideCompleted }: ShoppingV
                 <Columns3 className="h-3.5 w-3.5" aria-hidden="true" />
                 Board
               </button>
-              <button
-                type="button"
-                data-testid="shopping-view-focus"
-                aria-pressed={viewMode === 'focus'}
-                onClick={() => setViewMode('focus')}
-                className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-md px-3 text-xs font-semibold transition-colors ${
-                  viewMode === 'focus'
-                    ? 'bg-[var(--accent-plan)] text-white'
-                    : 'text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]'
-                }`}
-              >
-                <ListChecks className="h-3.5 w-3.5" aria-hidden="true" />
-                Fokus
-              </button>
-            </div>
-
-            {viewMode === 'board' && (
-              <>
-                <label htmlFor="board-store-filter" className="sr-only">
-                  Nach Laden filtern
-                </label>
-                <select
-                  id="board-store-filter"
-                  data-testid="shopping-board-store-filter"
-                  value={effectiveBoardStore}
-                  onChange={(e) => setSelectedStore(e.target.value)}
-                  className="h-9 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-2.5 text-xs font-medium text-[var(--ink-primary)]"
-                >
-                  <option value="all">Alle Läden ({allKnownStores.length})</option>
-                  {allKnownStores.map((store) => (
-                    <option key={store} value={store}>
-                      {store}
-                    </option>
-                  ))}
-                </select>
-
-                <button
-                  type="button"
-                  data-testid="shopping-hide-bought-board"
-                  aria-pressed={hideCompleted}
-                  onClick={onToggleHideCompleted}
-                  className={`inline-flex h-9 items-center gap-1.5 rounded-md border px-3 text-xs font-semibold transition-colors ${
-                    hideCompleted
-                      ? 'border-[var(--accent-plan)] bg-[var(--accent-plan-tint)] text-[var(--accent-plan)]'
-                      : 'border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]'
-                  }`}
-                >
-                  {hideCompleted ? (
-                    <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
-                  ) : (
-                    <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                  )}
-                  Gekaufte ausblenden
-                </button>
-              </>
             )}
+            <button
+              type="button"
+              data-testid="shopping-view-focus"
+              aria-pressed={effectiveDesktopView === 'focus'}
+              onClick={() => setViewMode('focus')}
+              className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-md px-3 text-xs font-semibold transition-colors ${
+                effectiveDesktopView === 'focus'
+                  ? isLocked
+                    ? 'bg-[var(--accent-lock)] text-white'
+                    : 'bg-[var(--accent-plan)] text-white'
+                  : 'text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]'
+              }`}
+            >
+              <ListChecks className="h-3.5 w-3.5" aria-hidden="true" />
+              Fokus
+            </button>
+            <button
+              type="button"
+              data-testid="shopping-view-timeline"
+              aria-pressed={effectiveDesktopView === 'timeline'}
+              onClick={() => setViewMode('timeline')}
+              className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-md px-3 text-xs font-semibold transition-colors ${
+                effectiveDesktopView === 'timeline'
+                  ? isLocked
+                    ? 'bg-[var(--accent-lock)] text-white'
+                    : 'bg-[var(--accent-plan)] text-white'
+                  : 'text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]'
+              }`}
+            >
+              <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+              Timeline
+            </button>
           </div>
 
-          <button
-            type="button"
-            data-testid="manage-shopping-phases-btn"
-            onClick={() => setManagerOpen(true)}
-            className="inline-flex h-9 items-center gap-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 text-xs font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
-          >
-            <Settings2 className="h-3.5 w-3.5" aria-hidden="true" />
-            Phasen verwalten
-          </button>
+          {effectiveDesktopView === 'board' && !isLocked && (
+            <>
+              <label htmlFor="board-store-filter" className="sr-only">
+                Nach Laden filtern
+              </label>
+              <select
+                id="board-store-filter"
+                data-testid="shopping-board-store-filter"
+                value={effectiveBoardStore}
+                onChange={(e) => setSelectedStore(e.target.value)}
+                className="h-9 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-2.5 text-xs font-medium text-[var(--ink-primary)]"
+              >
+                <option value="all">Alle Läden ({allKnownStores.length})</option>
+                {allKnownStores.map((store) => (
+                  <option key={store} value={store}>
+                    {store}
+                  </option>
+                ))}
+              </select>
+
+              <button
+                type="button"
+                data-testid="shopping-hide-bought-board"
+                aria-pressed={hideCompleted}
+                onClick={onToggleHideCompleted}
+                className={`inline-flex h-9 items-center gap-1.5 rounded-md border px-3 text-xs font-semibold transition-colors ${
+                  hideCompleted
+                    ? 'border-[var(--accent-plan)] bg-[var(--accent-plan-tint)] text-[var(--accent-plan)]'
+                    : 'border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]'
+                }`}
+              >
+                {hideCompleted ? (
+                  <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+                ) : (
+                  <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+                Gekaufte ausblenden
+              </button>
+            </>
+          )}
         </div>
-      )}
+
+        {!isLocked && (
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              data-testid="manage-stores-btn"
+              onClick={() => setStoreManagerOpen(true)}
+              className="inline-flex h-9 items-center gap-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 text-xs font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
+            >
+              <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+              Läden & Zeiten
+            </button>
+            <button
+              type="button"
+              data-testid="manage-shopping-phases-btn"
+              onClick={() => setManagerOpen(true)}
+              className="inline-flex h-9 items-center gap-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 text-xs font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
+            >
+              <Settings2 className="h-3.5 w-3.5" aria-hidden="true" />
+              Phasen verwalten
+            </button>
+          </div>
+        )}
+      </div>
 
       {/* Desktop Board-Ansicht (nur entsperrt + Desktop) */}
       {showBoardOnDesktop && (
@@ -832,8 +998,43 @@ export function ShoppingView({ hideCompleted, onToggleHideCompleted }: ShoppingV
         </div>
       )}
 
-      {/* Fokus-Ansicht: immer auf Mobile, immer wenn fixiert, optional auf Desktop */}
-      <div className={showBoardOnDesktop ? 'lg:hidden' : 'block'}>{focusViewContent}</div>
+      {/* Timeline-Ansicht (Desktop bei 'timeline', Mobile bei 'timeline') */}
+      {(showTimelineOnDesktop || mobileViewMode === 'timeline') && (
+        <div
+          className={
+            showTimelineOnDesktop && mobileViewMode === 'timeline'
+              ? 'block'
+              : showTimelineOnDesktop
+                ? 'hidden lg:block'
+                : 'block lg:hidden'
+          }
+        >
+          <ShoppingTimelineView
+            phases={phases}
+            activePhaseId={effectiveActivePhase}
+            onSelectPhase={handleSelectPhase}
+            items={plan.shoppingItems}
+            stores={stores}
+            hideCompleted={hideCompleted}
+            isLocked={isLocked}
+            onSelectStoreInFocus={handleJumpToStoreInFocus}
+            onEditStore={handleOpenEditStore}
+            onEditPhaseWindow={(phase) =>
+              setPhaseModalState({ open: true, mode: 'edit', entry: toStageEntry(phase) })
+            }
+            onOpenStoreManager={() => setStoreManagerOpen(true)}
+          />
+        </div>
+      )}
+
+      {/* Fokus-Ansicht */}
+      <div
+        className={`${mobileViewMode === 'focus' ? 'block' : 'hidden'} ${
+          effectiveDesktopView === 'focus' ? 'lg:block' : 'lg:hidden'
+        }`}
+      >
+        {focusViewContent}
+      </div>
 
       <ShoppingItemModal
         open={editingItem !== null}
@@ -870,6 +1071,7 @@ export function ShoppingView({ hideCompleted, onToggleHideCompleted }: ShoppingV
             secondaryLabel="Zeitraum / Untertitel"
             secondaryPlaceholder="z. B. 11.–17.01. · Nachbestellung"
             hintPlaceholder="Kurzer Hinweis für diesen Einkaufs-Abschnitt"
+            enableTimeWindow
             onClose={() => setPhaseModalState((prev) => ({ ...prev, open: false }))}
             onSubmit={handleSubmitPhaseModal}
           />
@@ -884,6 +1086,28 @@ export function ShoppingView({ hideCompleted, onToggleHideCompleted }: ShoppingV
             itemLabelPlural="Artikel"
             onClose={() => setDeletePhaseTarget(null)}
             onConfirm={handleConfirmDeletePhase}
+          />
+
+          <StoreManagerModal
+            open={storeManagerOpen}
+            stores={stores}
+            knownStoreNames={allKnownStores}
+            itemCountsByStore={itemCountsByStore}
+            onClose={() => setStoreManagerOpen(false)}
+            onAddNew={() =>
+              setStoreModalState({ open: true, store: null, initialName: '' })
+            }
+            onEditStore={handleOpenEditStore}
+            onDeleteStore={(id, name) => handleDeleteStore(id, name)}
+          />
+
+          <StoreEditModal
+            open={storeModalState.open}
+            store={storeModalState.store}
+            initialName={storeModalState.initialName}
+            onClose={() => setStoreModalState((prev) => ({ ...prev, open: false }))}
+            onSave={handleSaveStore}
+            onDelete={(id) => handleDeleteStore(id, storeModalState.store?.name)}
           />
         </>
       )}
