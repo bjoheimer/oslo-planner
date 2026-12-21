@@ -101,7 +101,9 @@ export type PlanAction =
   | { type: 'TOGGLE_PACKING_ITEM'; id: string }
   | { type: 'ADD_PACKING_ITEM'; item: Omit<PackingItem, 'id' | 'packedOutbound' | 'packedReturn'> & { id?: string } }
   | { type: 'UPDATE_PACKING_ITEM'; id: string; patch: Partial<Omit<PackingItem, 'id'>> }
-  | { type: 'MOVE_PACKING_ITEM'; id: string; targetContainerId: string }
+  | { type: 'REORDER_PACKING_ITEM'; id: string; direction: 'up' | 'down' }
+  | { type: 'APPLY_PACKING_SORT'; orderedIds: string[] }
+  | { type: 'MOVE_PACKING_ITEM'; id: string; targetContainerId: string; targetItemId?: string }
   | { type: 'DELETE_PACKING_ITEM'; id: string }
   | { type: 'RESTORE_PACKING_ITEM'; item: PackingItem; index: number }
   | {
@@ -432,21 +434,87 @@ export function planReducer(state: PlanState, action: PlanAction): PlanState {
       return touchPlan(state, { ...state.plan, packingItems })
     }
 
+    case 'REORDER_PACKING_ITEM': {
+      if (!state.plan || state.plan.isPackingLocked) return state
+      const target = state.plan.packingItems.find((item) => item.id === action.id)
+      if (!target) return state
+      const containerIndices: number[] = []
+      state.plan.packingItems.forEach((item, idx) => {
+        if (item.containerId === target.containerId) containerIndices.push(idx)
+      })
+      const pos = containerIndices.findIndex(
+        (idx) => state.plan!.packingItems[idx].id === action.id,
+      )
+      if (pos === -1) return state
+      const nextPos = action.direction === 'up' ? pos - 1 : pos + 1
+      if (nextPos < 0 || nextPos >= containerIndices.length) return state
+      const next = state.plan.packingItems.slice()
+      const idxA = containerIndices[pos]
+      const idxB = containerIndices[nextPos]
+      const tmp = next[idxA]
+      next[idxA] = next[idxB]
+      next[idxB] = tmp
+      return touchPlan(state, { ...state.plan, packingItems: next })
+    }
+
+    case 'APPLY_PACKING_SORT': {
+      if (!state.plan || state.plan.isPackingLocked) return state
+      if (action.orderedIds.length !== state.plan.packingItems.length) return state
+      const byId = new Map(state.plan.packingItems.map((item) => [item.id, item]))
+      const seen = new Set<string>()
+      const reordered: PackingItem[] = []
+      for (const id of action.orderedIds) {
+        const item = byId.get(id)
+        if (!item || seen.has(id)) return state
+        seen.add(id)
+        reordered.push(item)
+      }
+      if (seen.size !== state.plan.packingItems.length) return state
+      return touchPlan(state, { ...state.plan, packingItems: reordered })
+    }
+
     case 'MOVE_PACKING_ITEM': {
       if (!state.plan || state.plan.isPackingLocked) return state
       if (!state.plan.containers.some((c) => c.id === action.targetContainerId)) {
         return state
       }
-      let changed = false
-      const packingItems = state.plan.packingItems.map((item) => {
-        if (item.id !== action.id || item.containerId === action.targetContainerId) {
-          return item
+      const fromIndex = state.plan.packingItems.findIndex((item) => item.id === action.id)
+      if (fromIndex === -1) return state
+      const existing = state.plan.packingItems[fromIndex]
+
+      if (existing.containerId === action.targetContainerId) {
+        if (!action.targetItemId || action.targetItemId === action.id) return state
+        const targetIndex = state.plan.packingItems.findIndex(
+          (item) =>
+            item.id === action.targetItemId && item.containerId === action.targetContainerId,
+        )
+        if (targetIndex === -1) return state
+        const next = state.plan.packingItems.slice()
+        const [moved] = next.splice(fromIndex, 1)
+        const insertBase = next.findIndex((item) => item.id === action.targetItemId)
+        if (insertBase === -1) return state
+        const insertIndex = fromIndex < targetIndex ? insertBase + 1 : insertBase
+        next.splice(insertIndex, 0, moved)
+        return touchPlan(state, { ...state.plan, packingItems: next })
+      }
+
+      const next = state.plan.packingItems.slice()
+      const [removed] = next.splice(fromIndex, 1)
+      const movedItem: PackingItem = { ...removed, containerId: action.targetContainerId }
+      if (action.targetItemId) {
+        const insertIndex = next.findIndex(
+          (item) =>
+            item.id === action.targetItemId && item.containerId === action.targetContainerId,
+        )
+        if (insertIndex !== -1) {
+          next.splice(insertIndex, 0, movedItem)
+        } else {
+          next.push(movedItem)
         }
-        changed = true
-        return { ...item, containerId: action.targetContainerId }
-      })
-      if (!changed) return state
-      return touchPlan(state, { ...state.plan, packingItems })
+      } else {
+        next.push(movedItem)
+      }
+      return touchPlan(state, { ...state.plan, packingItems: next })
     }
 
     case 'DELETE_PACKING_ITEM': {

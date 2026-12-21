@@ -47,6 +47,68 @@ test.describe('Desktop (1440×900)', () => {
     // Reset -> 36 von 36
     await page.getByTestId('filter-reset-btn').click()
     await expect(page.getByTestId('packing-match-count')).toContainText('36 von 36 Artikeln')
+
+    // Board: Sortierung nach Gewicht anwenden & als Reihenfolge übernehmen
+    const checked1Col = page.getByTestId('board-column-checked-1')
+    const getBoardIds = () =>
+      checked1Col
+        .locator('article[data-testid^="packing-item-"]')
+        .evaluateAll((els) => els.map((el) => el.getAttribute('data-testid')))
+
+    await page.getByTestId('packing-sort-select').selectOption('weight-desc')
+    const weightSortedIds = await getBoardIds()
+    await expect(page.getByTestId('packing-apply-sort-btn')).toBeVisible()
+    await page.getByTestId('packing-apply-sort-btn').click()
+    await expect(page.getByTestId('packing-sort-select')).toHaveValue('manual')
+    await expect(page.getByTestId('packing-apply-sort-btn')).toHaveCount(0)
+    expect(await getBoardIds()).toEqual(weightSortedIds)
+
+    // Board: Manuelles Umsortieren per Buttons + Same-Column Drag & Drop
+    const firstBoardId = weightSortedIds[0]!.replace('packing-item-', '')
+    const secondBoardId = weightSortedIds[1]!.replace('packing-item-', '')
+    await checked1Col.getByTestId(`move-packing-down-${firstBoardId}`).click()
+    const afterBoardDown = await getBoardIds()
+    expect(afterBoardDown[0]).toBe(`packing-item-${secondBoardId}`)
+    expect(afterBoardDown[1]).toBe(`packing-item-${firstBoardId}`)
+    await checked1Col.getByTestId(`move-packing-up-${firstBoardId}`).click()
+    const afterBoardUp = await getBoardIds()
+    expect(afterBoardUp[0]).toBe(`packing-item-${firstBoardId}`)
+
+    await checked1Col
+      .getByTestId(`packing-item-${firstBoardId}`)
+      .dragTo(checked1Col.getByTestId(`packing-item-${secondBoardId}`))
+    const afterBoardDrag = await getBoardIds()
+    expect(afterBoardDrag[0]).toBe(`packing-item-${secondBoardId}`)
+    expect(afterBoardDrag[1]).toBe(`packing-item-${firstBoardId}`)
+
+    // Listenansicht: Sortierung nach Name (A–Z) & manuelles Umsortieren
+    await page.getByTestId('view-mode-list').click()
+    const desktopList = page.locator('div.hidden.lg\\:block')
+    const checked1List = desktopList.getByTestId('checklist-group-checked-1')
+    const getListIds = () =>
+      checked1List
+        .locator('li[data-testid^="checklist-item-"]')
+        .evaluateAll((els) => els.map((el) => el.getAttribute('data-testid')))
+
+    await page.getByTestId('packing-sort-select').selectOption('name-asc')
+    const listNames = await checked1List
+      .locator('li[data-testid^="checklist-item-"] span.text-sm')
+      .evaluateAll((els) => els.map((el) => el.textContent?.trim() ?? ''))
+    const expectedAlpha = listNames.slice().sort((a, b) => a.localeCompare(b, 'de'))
+    expect(listNames).toEqual(expectedAlpha)
+    await expect(checked1List.getByTestId(`move-packing-down-${firstBoardId}`)).toBeDisabled()
+
+    await page.getByTestId('packing-sort-select').selectOption('manual')
+    const manualListBefore = await getListIds()
+    const listFirst = manualListBefore[0]!.replace('checklist-item-', '')
+    const listSecond = manualListBefore[1]!.replace('checklist-item-', '')
+    await checked1List.getByTestId(`move-packing-down-${listFirst}`).click()
+    const manualListAfter = await getListIds()
+    expect(manualListAfter[0]).toBe(`checklist-item-${listSecond}`)
+    expect(manualListAfter[1]).toBe(`checklist-item-${listFirst}`)
+    await checked1List.getByTestId(`move-packing-up-${listFirst}`).click()
+    expect((await getListIds())[0]).toBe(`checklist-item-${listFirst}`)
+
     expect(errors).toEqual([])
   })
 
@@ -140,10 +202,10 @@ test.describe('Desktop (1440×900)', () => {
     await expect(page.getByTestId('packing-mode-outbound')).toContainText('1/36')
     await expect(page.getByTestId('packing-mode-return')).toContainText('0/36')
 
-    // Keine Edit-/Delete-/Add-/Move-Controls im DOM
+    // Keine Edit-/Delete-/Add-/Move-/Reorder-Controls im DOM
     await expect(
       page.locator(
-        '[data-testid^="edit-item-"], [data-testid^="delete-item-"], [data-testid^="quick-move-"], [data-testid="add-item-btn"], [data-testid="manage-containers-btn"], [data-testid^="edit-container-"], [data-testid^="delete-container-"]',
+        '[data-testid^="edit-item-"], [data-testid^="delete-item-"], [data-testid^="quick-move-"], [data-testid^="move-packing-up-"], [data-testid^="move-packing-down-"], [data-testid="packing-apply-sort-btn"], [data-testid="add-item-btn"], [data-testid="manage-containers-btn"], [data-testid^="edit-container-"], [data-testid^="delete-container-"]',
       ),
     ).toHaveCount(0)
 
@@ -480,6 +542,32 @@ test.describe('Mobile (390×844)', () => {
     await page.goto('/', { waitUntil: 'networkidle' })
     await expect(page.getByTestId('mobile-chip-all')).toBeVisible()
 
+    // Mobile Packliste entsperrt: manuelles Umsortieren & Sortier-Dropdown im Filter-Drawer
+    const mobilePackingList = page.locator('div.lg\\:hidden')
+    const getMobileOnBodyIds = () =>
+      mobilePackingList
+        .getByTestId('checklist-group-on-body')
+        .locator('li[data-testid^="checklist-item-"]')
+        .evaluateAll((els) => els.map((el) => el.getAttribute('data-testid')))
+    const mobilePackingInitial = await getMobileOnBodyIds()
+    expect(mobilePackingInitial[0]).toBe('checklist-item-pack-001')
+    expect(mobilePackingInitial[1]).toBe('checklist-item-pack-002')
+    await mobilePackingList.getByTestId('move-packing-down-pack-001').click()
+    const mobilePackingSwapped = await getMobileOnBodyIds()
+    expect(mobilePackingSwapped[0]).toBe('checklist-item-pack-002')
+    await mobilePackingList.getByTestId('move-packing-up-pack-001').click()
+    expect((await getMobileOnBodyIds())[0]).toBe('checklist-item-pack-001')
+
+    await page.getByRole('button', { name: /Filter/ }).click()
+    await page.getByTestId('mobile-packing-sort-select').selectOption('name-asc')
+    await expect(page.getByTestId('mobile-packing-apply-sort-btn')).toBeVisible()
+    const mobileSortNoOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    )
+    expect(mobileSortNoOverflow, 'Horizontaler Overflow mit Mobile-Sortierung').toBe(true)
+    await page.getByTestId('mobile-packing-sort-select').selectOption('manual')
+    await page.getByRole('button', { name: /Filter/ }).click()
+
     // Touch-Targets prüfen
     const minHeight = await page.evaluate(() => {
       const targets = [
@@ -496,10 +584,10 @@ test.describe('Mobile (390×844)', () => {
     await page.getByRole('dialog').getByRole('button', { name: 'Packplan fixieren' }).click()
     await expect(page.getByTestId('packing-mode-outbound')).toBeVisible()
 
-    // Keine Edit-Buttons sichtbar im fixierten Modus
+    // Keine Edit-/Reorder-Buttons sichtbar im fixierten Modus
     await expect(
       page.locator(
-        '[data-testid^="edit-item-"], [data-testid^="delete-item-"], [data-testid^="quick-move-"], [data-testid="add-item-btn"], [data-testid="manage-containers-btn"]',
+        '[data-testid^="edit-item-"], [data-testid^="delete-item-"], [data-testid^="quick-move-"], [data-testid^="move-packing-up-"], [data-testid^="move-packing-down-"], [data-testid="packing-apply-sort-btn"], [data-testid="add-item-btn"], [data-testid="manage-containers-btn"]',
       ),
     ).toHaveCount(0)
 
@@ -517,6 +605,11 @@ test.describe('Mobile (390×844)', () => {
       )
       expect(ok, `Horizontaler Overflow in Phase ${label}`).toBe(true)
     }
+    // Im fixierten mobilen Fahrplan öffnet Tipp auf Laden-Stopp direkt die Einkaufsliste
+    await page.getByTestId('trip-step-task-005').getByTestId('open-stop-task-005').click()
+    await expect(page.getByTestId('store-stop-sheet')).toBeVisible()
+    await expect(page.getByTestId('store-stop-sheet')).toContainText('IKEA Furuset')
+    await page.getByTestId('store-stop-sheet-close').click()
     await expect(
       page.locator('[data-testid^="move-task-up-"], [data-testid^="move-task-down-"]'),
     ).toHaveCount(0)
@@ -580,7 +673,20 @@ test.describe('Mobile (390×844)', () => {
     await expect(page.getByTestId('mobile-timeline-store-IKEA Furuset')).toContainText(
       'Geschlossen',
     )
-    await page.getByTestId('trip-timeline-modal').getByRole('button', { name: 'Schließen' }).first().click()
+    // Tipp direkt auf den Ladennamen im Öffnungszeiten-Modal öffnet das StoreStopSheet
+    await page.getByTestId('mobile-timeline-open-IKEA Furuset').click()
+    await expect(page.getByTestId('trip-timeline-modal')).toHaveCount(0)
+    await expect(page.getByTestId('store-stop-sheet')).toBeVisible()
+    await expect(page.getByTestId('store-stop-sheet')).toContainText('IKEA Furuset')
+    await page.getByTestId('store-stop-sheet-close').click()
+
+    // In der Einkaufsliste (Gruppierung Nach Laden) öffnet Tipp auf Laden-Kopf das Sheet
+    await page.getByTestId('fahrplan-tab-einkauf').click()
+    await page.getByTestId('catalog-open-store-IKEA Furuset').click()
+    await expect(page.getByTestId('store-stop-sheet')).toBeVisible()
+    await expect(page.getByTestId('store-stop-sheet')).toContainText('IKEA Furuset')
+    await page.getByTestId('store-stop-sheet-close').click()
+    await page.getByTestId('fahrplan-tab-ablauf').click()
 
     // Mobile Route & Karte Modal ohne horizontalen Overflow und 0 externe Requests
     const mobileExternal: string[] = []

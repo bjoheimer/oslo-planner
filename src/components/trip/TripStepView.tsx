@@ -269,7 +269,7 @@ export function TripStepView({
               <li
                 key={task.id}
                 data-testid={`trip-step-${task.id}`}
-                className={`flex items-stretch transition-colors ${
+                className={`flex flex-col transition-colors ${
                   effectivelyDone
                     ? 'bg-[var(--bg-canvas)]/60'
                     : isNext
@@ -284,7 +284,7 @@ export function TripStepView({
                     type="button"
                     data-testid={`open-stop-${task.id}`}
                     onClick={() => onOpenStop(task)}
-                    className="flex min-h-[68px] min-w-0 flex-1 items-center gap-3 px-4 py-3.5 text-left transition-colors active:bg-[var(--bg-subtle)]"
+                    className="flex min-h-[68px] w-full items-center gap-3 px-4 py-3.5 text-left transition-colors hover:bg-[var(--bg-subtle)]/40 active:bg-[var(--bg-subtle)]"
                   >
                     <span
                       className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${
@@ -328,7 +328,7 @@ export function TripStepView({
                               : 'bg-[var(--accent-plan-tint)] text-[var(--accent-plan)]'
                           }`}
                         >
-                          {linkedDone}/{linkedItems.length} Artikel
+                          Einkaufsliste · {linkedDone}/{linkedItems.length} Artikel
                         </span>
                       </span>
 
@@ -367,7 +367,7 @@ export function TripStepView({
                     type="button"
                     aria-pressed={effectivelyDone}
                     onClick={() => onToggleTask(task.id)}
-                    className="flex min-h-[64px] min-w-0 flex-1 items-start gap-3 px-4 py-3.5 text-left transition-colors active:bg-[var(--bg-subtle)]"
+                    className="flex min-h-[64px] w-full items-start gap-3 px-4 py-3.5 text-left transition-colors hover:bg-[var(--bg-subtle)]/40 active:bg-[var(--bg-subtle)]"
                   >
                     <span
                       className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md border-2 transition-colors ${
@@ -427,35 +427,38 @@ export function TripStepView({
                 )}
 
                 {!isLocked && (
-                  <div className="mr-1.5 flex shrink-0 items-center self-center">
-                    <button
-                      type="button"
-                      data-testid={`move-task-up-${task.id}`}
-                      disabled={stageTaskIdx <= 0}
-                      onClick={() => onReorderTask(task.id, 'up')}
-                      aria-label={`${task.title} nach oben`}
-                      className="flex h-10 w-8 items-center justify-center rounded-md text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)] disabled:opacity-30"
-                    >
-                      <ArrowUp className="h-4 w-4" aria-hidden="true" />
-                    </button>
-                    <button
-                      type="button"
-                      data-testid={`move-task-down-${task.id}`}
-                      disabled={stageTaskIdx === -1 || stageTaskIdx >= allStageTasks.length - 1}
-                      onClick={() => onReorderTask(task.id, 'down')}
-                      aria-label={`${task.title} nach unten`}
-                      className="flex h-10 w-8 items-center justify-center rounded-md text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)] disabled:opacity-30"
-                    >
-                      <ArrowDown className="h-4 w-4" aria-hidden="true" />
-                    </button>
+                  <div className="flex items-center justify-between border-t border-[var(--border-hairline)]/60 bg-[var(--bg-canvas)]/45 px-3 py-1">
+                    <div className="flex items-center gap-0.5">
+                      <button
+                        type="button"
+                        data-testid={`move-task-up-${task.id}`}
+                        disabled={stageTaskIdx <= 0}
+                        onClick={() => onReorderTask(task.id, 'up')}
+                        aria-label={`${task.title} nach oben`}
+                        className="flex h-10 w-10 items-center justify-center rounded-md text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)] disabled:opacity-30"
+                      >
+                        <ArrowUp className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        data-testid={`move-task-down-${task.id}`}
+                        disabled={stageTaskIdx === -1 || stageTaskIdx >= allStageTasks.length - 1}
+                        onClick={() => onReorderTask(task.id, 'down')}
+                        aria-label={`${task.title} nach unten`}
+                        className="flex h-10 w-10 items-center justify-center rounded-md text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)] disabled:opacity-30"
+                      >
+                        <ArrowDown className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    </div>
                     <button
                       type="button"
                       data-testid={`edit-task-${task.id}`}
                       onClick={() => onEditTask(task)}
                       aria-label={`${task.title} bearbeiten`}
-                      className="flex h-10 w-9 items-center justify-center rounded-md text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)]"
+                      className="inline-flex h-10 items-center gap-1.5 rounded-md px-3 text-xs font-medium text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)]"
                     >
-                      <Pencil className="h-4 w-4" aria-hidden="true" />
+                      <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                      Bearbeiten
                     </button>
                   </div>
                 )}

@@ -25,7 +25,7 @@ import type { StoreUpsertPayload } from '../shopping/StoreConfigModal.tsx'
 import { PlanTaskModal } from '../tasks/PlanTaskModal.tsx'
 import type { PlanTaskPatch, StageOption } from '../tasks/PlanTaskModal.tsx'
 import { findStoreByName } from '../../utils/storeHours.ts'
-import { getShoppingCoverage } from '../../utils/tripSync.ts'
+import { getShoppingCoverage, normalizeStoreKey } from '../../utils/tripSync.ts'
 import { ShoppingCatalogView } from './ShoppingCatalogView.tsx'
 import { StoreStopSheet } from './StoreStopSheet.tsx'
 import { TripBoardView } from './TripBoardView.tsx'
@@ -179,6 +179,31 @@ export function TripPlanView({ hideCompleted }: TripPlanViewProps) {
     } else {
       setPlanningTab('einkauf')
     }
+  }
+
+  function handleOpenStoreStop(storeName: string, preferredStageId?: string) {
+    const key = normalizeStoreKey(storeName)
+    const inPreferred = preferredStageId
+      ? plan.planTasks.find(
+          (t) =>
+            t.stage === preferredStageId &&
+            t.linkedStore !== undefined &&
+            normalizeStoreKey(t.linkedStore) === key,
+        )
+      : undefined
+    const anyStop =
+      inPreferred ??
+      plan.planTasks.find(
+        (t) =>
+          t.stage !== 'vorab' &&
+          t.linkedStore !== undefined &&
+          normalizeStoreKey(t.linkedStore) === key,
+      )
+    if (anyStop) {
+      setActiveStopTaskId(anyStop.id)
+      return
+    }
+    openCatalogFiltered(preferredStageId ?? 'all', storeName)
   }
 
   function handleQuickAddTask(stageId: string, title: string, timeWindow: string) {
@@ -554,6 +579,7 @@ export function TripPlanView({ hideCompleted }: TripPlanViewProps) {
           }
           onEditItem={(item) => setEditingItem(item)}
           onPlanMissingStop={handlePlanMissingStop}
+          onOpenStoreStop={(storeName) => handleOpenStoreStop(storeName, effectiveStageId)}
         />
       ) : (
         <>
@@ -683,7 +709,7 @@ export function TripPlanView({ hideCompleted }: TripPlanViewProps) {
         hideCompleted={hideCompleted}
         isLocked={isLocked}
         onClose={() => setTimelineOpen(false)}
-        onSelectStoreInFocus={(storeName) => openCatalogFiltered(effectiveStageId, storeName)}
+        onSelectStoreInFocus={(storeName) => handleOpenStoreStop(storeName, effectiveStageId)}
         onEditStore={handleOpenEditStore}
         onEditStageWindow={(stage) =>
           setStageModalState({ open: true, mode: 'edit', entry: toStageEntry(stage) })

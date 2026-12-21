@@ -3,6 +3,7 @@ import type { FormEvent } from 'react'
 import {
   AlertTriangle,
   Check,
+  ChevronRight,
   Clock,
   Pencil,
   Plus,
@@ -34,6 +35,7 @@ interface ShoppingCatalogViewProps {
   onAssignStage: (itemId: string, stageId: string) => void
   onEditItem: (item: ShoppingItem) => void
   onPlanMissingStop: (stageId: string, storeName: string) => void
+  onOpenStoreStop?: (storeName: string) => void
 }
 
 export function ShoppingCatalogView({
@@ -50,6 +52,7 @@ export function ShoppingCatalogView({
   onAssignStage,
   onEditItem,
   onPlanMissingStop,
+  onOpenStoreStop,
 }: ShoppingCatalogViewProps) {
   const [search, setSearch] = useState('')
   const [stageFilter, setStageFilter] = useState(initialStageFilter)
@@ -374,15 +377,34 @@ export function ShoppingCatalogView({
                 <header className="border-b border-[var(--border-hairline)] bg-[var(--bg-canvas)]/75 px-4 py-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex min-w-0 flex-wrap items-center gap-2">
-                      <h3 className="inline-flex min-w-0 items-center gap-1.5 text-sm font-bold text-[var(--ink-primary)]">
-                        {group.isStoreGroup && (
+                      {group.isStoreGroup && onOpenStoreStop ? (
+                        <button
+                          type="button"
+                          data-testid={`catalog-open-store-${group.title}`}
+                          onClick={() => onOpenStoreStop(group.title)}
+                          className="group inline-flex min-h-[36px] min-w-0 items-center gap-1.5 text-left text-sm font-bold text-[var(--ink-primary)] hover:text-[var(--accent-plan)]"
+                        >
                           <Store
                             className="h-4 w-4 shrink-0 text-[var(--accent-plan)]"
                             aria-hidden="true"
                           />
-                        )}
-                        <span className="truncate">{group.title}</span>
-                      </h3>
+                          <span className="truncate group-hover:underline">{group.title}</span>
+                          <ChevronRight
+                            className="h-4 w-4 shrink-0 text-[var(--ink-secondary)] group-hover:text-[var(--accent-plan)]"
+                            aria-hidden="true"
+                          />
+                        </button>
+                      ) : (
+                        <h3 className="inline-flex min-w-0 items-center gap-1.5 text-sm font-bold text-[var(--ink-primary)]">
+                          {group.isStoreGroup && (
+                            <Store
+                              className="h-4 w-4 shrink-0 text-[var(--accent-plan)]"
+                              aria-hidden="true"
+                            />
+                          )}
+                          <span className="truncate">{group.title}</span>
+                        </h3>
+                      )}
                       {group.subtitle && (
                         <span
                           className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 tabular-nums text-[11px] font-medium ${

@@ -13,8 +13,9 @@ import {
   countActiveFilters,
   DEFAULT_PACKING_FILTERS,
   filterPackingItems,
+  sortPackingItems,
 } from './packingFilters.ts'
-import type { PackingFilters } from './packingFilters.ts'
+import type { PackingFilters, PackingSortBy } from './packingFilters.ts'
 import { PackingItemModal } from './PackingItemModal.tsx'
 import type { PackingItemPayload } from './PackingItemModal.tsx'
 
@@ -28,6 +29,7 @@ export function PackingView({ hideCompleted, onRequestUnlock }: PackingViewProps
   const plan = state.plan!
 
   const [filters, setFilters] = useState<PackingFilters>(DEFAULT_PACKING_FILTERS)
+  const [sortBy, setSortBy] = useState<PackingSortBy>('manual')
   const [viewMode, setViewMode] = useState<'board' | 'list'>('board')
 
   // CRUD Modal-State (nur genutzt wenn !isLocked)
@@ -73,6 +75,11 @@ export function PackingView({ hideCompleted, onRequestUnlock }: PackingViewProps
     [plan.packingItems, sortedContainers, effectiveFilters, plan.packingMode, hideCompleted],
   )
 
+  const sortedFilteredItems = useMemo(
+    () => sortPackingItems(filteredItems, sortBy, plan.packingMode),
+    [filteredItems, sortBy, plan.packingMode],
+  )
+
   const itemCountByContainer = useMemo(() => {
     const counts: Record<string, number> = {}
     for (const c of sortedContainers) counts[c.id] = 0
@@ -101,12 +108,45 @@ export function PackingView({ hideCompleted, onRequestUnlock }: PackingViewProps
     dispatch({ type: 'TOGGLE_PACKING_ITEM', id })
   }
 
-  function handleMoveItem(itemId: string, targetContainerId: string) {
+  function handleMoveItem(itemId: string, targetContainerId: string, targetItemId?: string) {
     const item = plan.packingItems.find((i) => i.id === itemId)
     const target = sortedContainers.find((c) => c.id === targetContainerId)
-    if (!item || !target || item.containerId === targetContainerId) return
-    dispatch({ type: 'MOVE_PACKING_ITEM', id: itemId, targetContainerId })
+    if (!item || !target) return
+    if (item.containerId === targetContainerId) {
+      if (targetItemId && targetItemId !== itemId) {
+        dispatch({ type: 'MOVE_PACKING_ITEM', id: itemId, targetContainerId, targetItemId })
+      }
+      return
+    }
+    dispatch({ type: 'MOVE_PACKING_ITEM', id: itemId, targetContainerId, targetItemId })
     showToast(`„${item.name}“ nach „${target.name}“ verschoben.`, 'info')
+  }
+
+  function handleReorderItem(id: string, direction: 'up' | 'down') {
+    dispatch({ type: 'REORDER_PACKING_ITEM', id, direction })
+  }
+
+  function handleApplySortOrder() {
+    if (sortBy === 'manual') return
+    const orderedIds: string[] = []
+    const included = new Set<string>()
+    for (const container of sortedContainers) {
+      const group = sortPackingItems(
+        plan.packingItems.filter((item) => item.containerId === container.id),
+        sortBy,
+        plan.packingMode,
+      )
+      for (const item of group) {
+        orderedIds.push(item.id)
+        included.add(item.id)
+      }
+    }
+    for (const item of plan.packingItems) {
+      if (!included.has(item.id)) orderedIds.push(item.id)
+    }
+    dispatch({ type: 'APPLY_PACKING_SORT', orderedIds })
+    setSortBy('manual')
+    showToast('Sortierung als feste Reihenfolge übernommen.', 'success')
   }
 
   function handleOpenAddItem(containerId?: string) {
@@ -269,7 +309,10 @@ export function PackingView({ hideCompleted, onRequestUnlock }: PackingViewProps
         filters={effectiveFilters}
         onChange={setFilters}
         onReset={handleResetFilters}
-        matchedCount={filteredItems.length}
+        sortBy={sortBy}
+        onSortChange={setSortBy}
+        onApplySortOrder={!isLocked ? handleApplySortOrder : undefined}
+        matchedCount={sortedFilteredItems.length}
         totalCount={plan.packingItems.length}
         isLocked={isLocked}
         viewMode={viewMode}
@@ -285,11 +328,13 @@ export function PackingView({ hideCompleted, onRequestUnlock }: PackingViewProps
             containers={sortedContainers}
             visibleContainers={visibleContainers}
             allItems={plan.packingItems}
-            filteredItems={filteredItems}
+            filteredItems={sortedFilteredItems}
             packingMode={plan.packingMode}
             hasActiveFilter={hasActiveFilter}
             onToggleItem={handleToggleItem}
             onMoveItem={handleMoveItem}
+            onReorderItem={handleReorderItem}
+            canManualReorder={sortBy === 'manual'}
             onEditItem={handleOpenEditItem}
             onDeleteItem={handleDeleteItem}
             onAddItemToContainer={(cId) => handleOpenAddItem(cId)}
@@ -302,13 +347,15 @@ export function PackingView({ hideCompleted, onRequestUnlock }: PackingViewProps
             containers={sortedContainers}
             visibleContainers={visibleContainers}
             allItems={plan.packingItems}
-            filteredItems={filteredItems}
+            filteredItems={sortedFilteredItems}
             packingMode={plan.packingMode}
             isLocked={isLocked}
             hasActiveFilter={hasActiveFilter}
             onResetFilters={handleResetFilters}
             onToggleItem={handleToggleItem}
             onMoveItem={handleMoveItem}
+            onReorderItem={handleReorderItem}
+            canManualReorder={sortBy === 'manual'}
             onEditItem={handleOpenEditItem}
             onDeleteItem={handleDeleteItem}
             showDesktopInlineActions={!isLocked}
@@ -322,12 +369,14 @@ export function PackingView({ hideCompleted, onRequestUnlock }: PackingViewProps
           containers={sortedContainers}
           visibleContainers={visibleContainers}
           allItems={plan.packingItems}
-          filteredItems={filteredItems}
+          filteredItems={sortedFilteredItems}
           packingMode={plan.packingMode}
           isLocked={isLocked}
           hasActiveFilter={hasActiveFilter}
           onResetFilters={handleResetFilters}
           onToggleItem={handleToggleItem}
+          onReorderItem={!isLocked ? handleReorderItem : undefined}
+          canManualReorder={!isLocked && sortBy === 'manual'}
           onEditItem={!isLocked ? handleOpenEditItem : undefined}
         />
       </div>

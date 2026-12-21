@@ -1,4 +1,6 @@
-import { Check, Pencil, RotateCcw, Trash2 } from 'lucide-react'
+import { useState } from 'react'
+import type { DragEvent } from 'react'
+import { ArrowDown, ArrowUp, Check, GripVertical, Pencil, RotateCcw, Trash2 } from 'lucide-react'
 import { ITEM_SUB_TYPE_LABELS, PACKING_PURPOSE_LABELS } from '../../types.ts'
 import type { Container, PackingItem, PackingMode } from '../../types.ts'
 import {
@@ -20,7 +22,9 @@ interface PackingChecklistViewProps {
   hasActiveFilter: boolean
   onResetFilters: () => void
   onToggleItem: (id: string) => void
-  onMoveItem?: (itemId: string, targetContainerId: string) => void
+  onMoveItem?: (itemId: string, targetContainerId: string, targetItemId?: string) => void
+  onReorderItem?: (id: string, direction: 'up' | 'down') => void
+  canManualReorder?: boolean
   onEditItem?: (item: PackingItem) => void
   onDeleteItem?: (id: string) => void
   showDesktopInlineActions?: boolean
@@ -37,10 +41,77 @@ export function PackingChecklistView({
   onResetFilters,
   onToggleItem,
   onMoveItem,
+  onReorderItem,
+  canManualReorder = false,
   onEditItem,
   onDeleteItem,
   showDesktopInlineActions = false,
 }: PackingChecklistViewProps) {
+  const [draggedItemId, setDraggedItemId] = useState<string | null>(null)
+  const [dragOverContainerId, setDragOverContainerId] = useState<string | null>(null)
+  const [dragOverItemId, setDragOverItemId] = useState<string | null>(null)
+
+  const enableDrag = !isLocked && showDesktopInlineActions && canManualReorder && Boolean(onMoveItem)
+
+  function handleDragStart(event: DragEvent<HTMLElement>, itemId: string) {
+    event.dataTransfer.setData('text/plain', itemId)
+    event.dataTransfer.effectAllowed = 'move'
+    setDraggedItemId(itemId)
+  }
+
+  function handleDragEnd() {
+    setDraggedItemId(null)
+    setDragOverContainerId(null)
+    setDragOverItemId(null)
+  }
+
+  function handleGroupDragOver(event: DragEvent<HTMLElement>, containerId: string) {
+    if (!enableDrag) return
+    event.preventDefault()
+    event.dataTransfer.dropEffect = 'move'
+    if (dragOverContainerId !== containerId) setDragOverContainerId(containerId)
+  }
+
+  function handleGroupDrop(event: DragEvent<HTMLElement>, targetContainerId: string) {
+    if (!enableDrag || !onMoveItem) return
+    event.preventDefault()
+    const itemId = event.dataTransfer.getData('text/plain') || draggedItemId
+    setDragOverContainerId(null)
+    setDragOverItemId(null)
+    setDraggedItemId(null)
+    if (!itemId) return
+    onMoveItem(itemId, targetContainerId)
+  }
+
+  function handleRowDragOver(
+    event: DragEvent<HTMLElement>,
+    containerId: string,
+    itemId: string,
+  ) {
+    if (!enableDrag) return
+    event.preventDefault()
+    event.stopPropagation()
+    event.dataTransfer.dropEffect = 'move'
+    if (dragOverContainerId !== containerId) setDragOverContainerId(containerId)
+    const nextTarget = draggedItemId !== itemId ? itemId : null
+    if (dragOverItemId !== nextTarget) setDragOverItemId(nextTarget)
+  }
+
+  function handleRowDrop(
+    event: DragEvent<HTMLElement>,
+    targetContainerId: string,
+    targetItemId: string,
+  ) {
+    if (!enableDrag || !onMoveItem) return
+    event.preventDefault()
+    event.stopPropagation()
+    const itemId = event.dataTransfer.getData('text/plain') || draggedItemId
+    setDragOverContainerId(null)
+    setDragOverItemId(null)
+    setDraggedItemId(null)
+    if (!itemId || itemId === targetItemId) return
+    onMoveItem(itemId, targetContainerId, targetItemId)
+  }
   if (filteredItems.length === 0) {
     return (
       <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-5 py-10 text-center">
@@ -88,11 +159,19 @@ export function PackingChecklistView({
               ? 'text-[var(--signal-warn)] font-semibold'
               : 'text-[var(--ink-secondary)]'
 
+        const isGroupDropTarget = enableDrag && dragOverContainerId === container.id
+
         return (
           <section
             key={container.id}
             data-testid={`checklist-group-${container.id}`}
-            className="overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)]"
+            onDragOver={(e) => handleGroupDragOver(e, container.id)}
+            onDrop={(e) => handleGroupDrop(e, container.id)}
+            className={`overflow-hidden rounded-xl border bg-[var(--bg-surface)] transition-shadow ${
+              isGroupDropTarget
+                ? 'border-[var(--accent-plan)] ring-2 ring-[var(--accent-plan)]/40'
+                : 'border-[var(--border-hairline)]'
+            }`}
           >
             <header className="border-b border-[var(--border-hairline)] bg-[var(--bg-canvas)]/75 px-4 py-3">
               <div className="flex items-baseline justify-between gap-2">
@@ -134,15 +213,35 @@ export function PackingChecklistView({
               {containerFilteredItems.map((item) => {
                 const packed = isItemPacked(item, packingMode)
                 const itemEst = getItemEstimate(item)
+                const containerIdx = containerAllItems.findIndex((i) => i.id === item.id)
+                const isDragging = draggedItemId === item.id
+                const isRowDropTarget = enableDrag && dragOverItemId === item.id && draggedItemId !== item.id
 
                 return (
                   <li
                     key={item.id}
                     data-testid={`checklist-item-${item.id}`}
+                    draggable={enableDrag}
+                    onDragStart={enableDrag ? (e) => handleDragStart(e, item.id) : undefined}
+                    onDragEnd={enableDrag ? handleDragEnd : undefined}
+                    onDragOver={enableDrag ? (e) => handleRowDragOver(e, container.id, item.id) : undefined}
+                    onDrop={enableDrag ? (e) => handleRowDrop(e, container.id, item.id) : undefined}
                     className={`flex items-stretch transition-colors ${
-                      packed ? 'bg-[var(--bg-canvas)]/60' : 'bg-[var(--bg-surface)]'
-                    }`}
+                      isDragging ? 'opacity-50' : ''
+                    } ${
+                      isRowDropTarget
+                        ? 'relative z-10 ring-2 ring-inset ring-[var(--accent-plan)]'
+                        : ''
+                    } ${packed ? 'bg-[var(--bg-canvas)]/60' : 'bg-[var(--bg-surface)]'}`}
                   >
+                    {enableDrag && (
+                      <span
+                        className="flex shrink-0 cursor-grab items-center pl-2 text-[var(--ink-secondary)]/45 active:cursor-grabbing"
+                        aria-hidden="true"
+                      >
+                        <GripVertical className="h-4 w-4" />
+                      </span>
+                    )}
                     <button
                       type="button"
                       onClick={() => onToggleItem(item.id)}
@@ -199,9 +298,47 @@ export function PackingChecklistView({
                       </span>
                     </button>
 
-                    {/* Strikte Lock-Regel: Im fixierten Modus keinerlei Edit/Move/Delete Controls im DOM */}
+                    {/* Strikte Lock-Regel: Im fixierten Modus keinerlei Edit/Move/Delete/Reorder Controls im DOM */}
                     {!isLocked && onEditItem && (
-                      <div className="flex shrink-0 items-center gap-1 pr-2">
+                      <div className="flex shrink-0 items-center gap-0.5 pr-1.5 lg:gap-1 lg:pr-2">
+                        {onReorderItem && (
+                          <div className="flex shrink-0 items-center">
+                            <button
+                              type="button"
+                              data-testid={`move-packing-up-${item.id}`}
+                              disabled={!canManualReorder || containerIdx <= 0}
+                              onClick={() => onReorderItem(item.id, 'up')}
+                              aria-label={`${item.name} nach oben`}
+                              title={
+                                canManualReorder
+                                  ? 'Nach oben'
+                                  : 'Für manuelle Reihenfolge Sortierung auf „Manuell“ stellen'
+                              }
+                              className="flex h-10 w-8 items-center justify-center rounded-md text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)] disabled:opacity-30 lg:h-8 lg:w-8"
+                            >
+                              <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
+                            </button>
+                            <button
+                              type="button"
+                              data-testid={`move-packing-down-${item.id}`}
+                              disabled={
+                                !canManualReorder ||
+                                containerIdx === -1 ||
+                                containerIdx >= containerAllItems.length - 1
+                              }
+                              onClick={() => onReorderItem(item.id, 'down')}
+                              aria-label={`${item.name} nach unten`}
+                              title={
+                                canManualReorder
+                                  ? 'Nach unten'
+                                  : 'Für manuelle Reihenfolge Sortierung auf „Manuell“ stellen'
+                              }
+                              className="flex h-10 w-8 items-center justify-center rounded-md text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)] disabled:opacity-30 lg:h-8 lg:w-8"
+                            >
+                              <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
+                            </button>
+                          </div>
+                        )}
                         {showDesktopInlineActions && onMoveItem && (
                           <select
                             aria-label={`Koffer wechseln für ${item.name}`}
@@ -222,7 +359,7 @@ export function PackingChecklistView({
                           data-testid={`edit-item-${item.id}`}
                           onClick={() => onEditItem(item)}
                           aria-label={`${item.name} bearbeiten`}
-                          className="flex h-11 w-11 items-center justify-center rounded-md text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)]"
+                          className="flex h-10 w-9 items-center justify-center rounded-md text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)] lg:h-11 lg:w-11"
                         >
                           <Pencil className="h-4 w-4" aria-hidden="true" />
                         </button>

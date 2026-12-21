@@ -595,9 +595,18 @@ export function ShoppingTimelineView({
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <h4 className="text-sm font-bold text-[var(--ink-primary)]">
-                          {row.storeName}
-                        </h4>
+                        <button
+                          type="button"
+                          data-testid={`mobile-timeline-open-${row.storeName}`}
+                          onClick={() => onSelectStoreInFocus(row.storeName)}
+                          className="group inline-flex min-h-[32px] max-w-full items-center gap-1.5 text-left text-sm font-bold text-[var(--ink-primary)] hover:text-[var(--accent-plan)]"
+                        >
+                          <Store
+                            className="h-3.5 w-3.5 shrink-0 text-[var(--accent-plan)]"
+                            aria-hidden="true"
+                          />
+                          <span className="truncate group-hover:underline">{row.storeName}</span>
+                        </button>
                         <span
                           className={`rounded-full px-2 py-0.5 tabular-nums text-[11px] font-semibold ${badge.cls}`}
                         >

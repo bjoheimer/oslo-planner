@@ -6,8 +6,31 @@ import type {
   PackingMode,
   PackingPurpose,
 } from '../../types.ts'
+import { getItemEstimate } from '../../utils/packingEstimates.ts'
 
 export type PackingStatusFilter = 'all' | 'open' | 'packed'
+
+export const PACKING_SORT_OPTIONS = [
+  'manual',
+  'name-asc',
+  'weight-desc',
+  'volume-desc',
+  'subType',
+  'purpose',
+  'status-open',
+] as const
+
+export type PackingSortBy = (typeof PACKING_SORT_OPTIONS)[number]
+
+export const PACKING_SORT_LABELS: Record<PackingSortBy, string> = {
+  manual: 'Manuell (eigene Reihenfolge)',
+  'name-asc': 'Name (A–Z)',
+  'weight-desc': 'Gewicht (schwerste zuerst)',
+  'volume-desc': 'Volumen (größte zuerst)',
+  subType: 'Typ / Art',
+  purpose: 'Zweck',
+  'status-open': 'Status (Offen zuerst)',
+}
 
 export interface PackingFilters {
   containerId: string
@@ -75,5 +98,44 @@ export function filterPackingItems(
     }
 
     return true
+  })
+}
+
+export function sortPackingItems(
+  items: PackingItem[],
+  sortBy: PackingSortBy,
+  mode: PackingMode,
+): PackingItem[] {
+  if (sortBy === 'manual') return items
+  return items.slice().sort((a, b) => {
+    switch (sortBy) {
+      case 'name-asc':
+        return a.name.localeCompare(b.name, 'de')
+      case 'weight-desc':
+        return (
+          getItemEstimate(b).weightG - getItemEstimate(a).weightG ||
+          a.name.localeCompare(b.name, 'de')
+        )
+      case 'volume-desc':
+        return (
+          getItemEstimate(b).volumeL - getItemEstimate(a).volumeL ||
+          a.name.localeCompare(b.name, 'de')
+        )
+      case 'subType':
+        return (
+          ITEM_SUB_TYPE_LABELS[a.subType].localeCompare(ITEM_SUB_TYPE_LABELS[b.subType], 'de') ||
+          a.name.localeCompare(b.name, 'de')
+        )
+      case 'purpose':
+        return (
+          PACKING_PURPOSE_LABELS[a.purpose].localeCompare(PACKING_PURPOSE_LABELS[b.purpose], 'de') ||
+          a.name.localeCompare(b.name, 'de')
+        )
+      case 'status-open':
+        return (
+          Number(isItemPacked(a, mode)) - Number(isItemPacked(b, mode)) ||
+          a.name.localeCompare(b.name, 'de')
+        )
+    }
   })
 }

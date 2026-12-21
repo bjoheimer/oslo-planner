@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import {
+  ArrowUpDown,
   Columns3,
   List,
   Plus,
@@ -22,8 +23,13 @@ import type {
   PackingMode,
   PackingPurpose,
 } from '../../types.ts'
-import { countActiveFilters, isItemPacked } from './packingFilters.ts'
-import type { PackingFilters, PackingStatusFilter } from './packingFilters.ts'
+import {
+  countActiveFilters,
+  isItemPacked,
+  PACKING_SORT_LABELS,
+  PACKING_SORT_OPTIONS,
+} from './packingFilters.ts'
+import type { PackingFilters, PackingSortBy, PackingStatusFilter } from './packingFilters.ts'
 
 interface PackingFilterBarProps {
   containers: Container[]
@@ -32,6 +38,9 @@ interface PackingFilterBarProps {
   filters: PackingFilters
   onChange: (next: PackingFilters) => void
   onReset: () => void
+  sortBy: PackingSortBy
+  onSortChange: (next: PackingSortBy) => void
+  onApplySortOrder?: () => void
   matchedCount: number
   totalCount: number
   isLocked: boolean
@@ -54,6 +63,9 @@ export function PackingFilterBar({
   filters,
   onChange,
   onReset,
+  sortBy,
+  onSortChange,
+  onApplySortOrder,
   matchedCount,
   totalCount,
   isLocked,
@@ -68,7 +80,8 @@ export function PackingFilterBar({
   const secondaryActiveCount =
     (filters.purpose !== 'all' ? 1 : 0) +
     (filters.subType !== 'all' ? 1 : 0) +
-    (filters.status !== 'all' ? 1 : 0)
+    (filters.status !== 'all' ? 1 : 0) +
+    (sortBy !== 'manual' ? 1 : 0)
 
   const totalDone = packingItems.filter((item) => isItemPacked(item, packingMode)).length
 
@@ -182,7 +195,7 @@ export function PackingFilterBar({
         </div>
 
         <div className="mt-2.5 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-hairline)] pt-2.5">
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <span
               data-testid="packing-match-count"
               className="tabular-nums text-xs font-medium text-[var(--ink-secondary)]"
@@ -202,6 +215,40 @@ export function PackingFilterBar({
                 Filter zurücksetzen
               </button>
             )}
+
+            <div className="flex items-center gap-1.5 border-l border-[var(--border-hairline)] pl-3">
+              <ArrowUpDown
+                className="h-3.5 w-3.5 shrink-0 text-[var(--ink-secondary)]"
+                aria-hidden="true"
+              />
+              <label htmlFor="desktop-packing-sort" className="text-xs text-[var(--ink-secondary)]">
+                Sortierung:
+              </label>
+              <select
+                id="desktop-packing-sort"
+                data-testid="packing-sort-select"
+                aria-label="Artikel sortieren"
+                value={sortBy}
+                onChange={(e) => onSortChange(e.target.value as PackingSortBy)}
+                className="min-h-[30px] rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-2 text-xs font-medium text-[var(--ink-primary)]"
+              >
+                {PACKING_SORT_OPTIONS.map((opt) => (
+                  <option key={opt} value={opt}>
+                    {PACKING_SORT_LABELS[opt]}
+                  </option>
+                ))}
+              </select>
+              {!isLocked && sortBy !== 'manual' && onApplySortOrder && (
+                <button
+                  type="button"
+                  data-testid="packing-apply-sort-btn"
+                  onClick={onApplySortOrder}
+                  className="inline-flex min-h-[30px] items-center rounded-md border border-[var(--accent-plan)]/35 bg-[var(--accent-plan-tint)] px-2.5 text-xs font-semibold text-[var(--accent-plan)] transition-colors hover:bg-[var(--accent-plan)] hover:text-white"
+                >
+                  Als Reihenfolge übernehmen
+                </button>
+              )}
+            </div>
           </div>
 
           {!isLocked && (
@@ -442,6 +489,41 @@ export function PackingFilterBar({
                   </button>
                 )
               })}
+            </div>
+
+            <div className="space-y-2 border-t border-[var(--border-hairline)] pt-2.5">
+              <div>
+                <label
+                  htmlFor="mobile-packing-sort"
+                  className="mb-1 flex items-center gap-1.5 text-xs font-medium text-[var(--ink-secondary)]"
+                >
+                  <ArrowUpDown className="h-3.5 w-3.5" aria-hidden="true" />
+                  Sortierung
+                </label>
+                <select
+                  id="mobile-packing-sort"
+                  data-testid="mobile-packing-sort-select"
+                  value={sortBy}
+                  onChange={(e) => onSortChange(e.target.value as PackingSortBy)}
+                  className="min-h-[44px] w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-2.5 text-xs font-medium text-[var(--ink-primary)]"
+                >
+                  {PACKING_SORT_OPTIONS.map((opt) => (
+                    <option key={opt} value={opt}>
+                      {PACKING_SORT_LABELS[opt]}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {!isLocked && sortBy !== 'manual' && onApplySortOrder && (
+                <button
+                  type="button"
+                  data-testid="mobile-packing-apply-sort-btn"
+                  onClick={onApplySortOrder}
+                  className="inline-flex min-h-[44px] w-full items-center justify-center rounded-md border border-[var(--accent-plan)]/35 bg-[var(--accent-plan-tint)] px-3 text-xs font-semibold text-[var(--accent-plan)]"
+                >
+                  Als Reihenfolge übernehmen
+                </button>
+              )}
             </div>
           </div>
         )}

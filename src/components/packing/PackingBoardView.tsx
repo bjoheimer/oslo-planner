@@ -1,8 +1,10 @@
 import { useState } from 'react'
 import type { DragEvent } from 'react'
 import {
+  ArrowDown,
   ArrowLeft,
   ArrowRight,
+  ArrowUp,
   Box,
   Check,
   GripVertical,
@@ -35,7 +37,9 @@ interface PackingBoardViewProps {
   packingMode: PackingMode
   hasActiveFilter: boolean
   onToggleItem: (id: string) => void
-  onMoveItem: (itemId: string, targetContainerId: string) => void
+  onMoveItem: (itemId: string, targetContainerId: string, targetItemId?: string) => void
+  onReorderItem: (id: string, direction: 'up' | 'down') => void
+  canManualReorder: boolean
   onEditItem: (item: PackingItem) => void
   onDeleteItem: (id: string) => void
   onAddItemToContainer: (containerId: string) => void
@@ -65,6 +69,8 @@ export function PackingBoardView({
   hasActiveFilter,
   onToggleItem,
   onMoveItem,
+  onReorderItem,
+  canManualReorder,
   onEditItem,
   onDeleteItem,
   onAddItemToContainer,
@@ -74,6 +80,7 @@ export function PackingBoardView({
 }: PackingBoardViewProps) {
   const [draggedItemId, setDraggedItemId] = useState<string | null>(null)
   const [dragOverContainerId, setDragOverContainerId] = useState<string | null>(null)
+  const [dragOverItemId, setDragOverItemId] = useState<string | null>(null)
 
   function handleDragStart(event: DragEvent<HTMLElement>, itemId: string) {
     event.dataTransfer.setData('text/plain', itemId)
@@ -84,6 +91,7 @@ export function PackingBoardView({
   function handleDragEnd() {
     setDraggedItemId(null)
     setDragOverContainerId(null)
+    setDragOverItemId(null)
   }
 
   function handleDragOver(event: DragEvent<HTMLElement>, containerId: string) {
@@ -100,15 +108,45 @@ export function PackingBoardView({
     if (dragOverContainerId === containerId) {
       setDragOverContainerId(null)
     }
+    setDragOverItemId(null)
   }
 
   function handleDrop(event: DragEvent<HTMLElement>, targetContainerId: string) {
     event.preventDefault()
     const itemId = event.dataTransfer.getData('text/plain') || draggedItemId
     setDragOverContainerId(null)
+    setDragOverItemId(null)
     setDraggedItemId(null)
     if (!itemId) return
     onMoveItem(itemId, targetContainerId)
+  }
+
+  function handleItemDragOver(
+    event: DragEvent<HTMLElement>,
+    containerId: string,
+    itemId: string,
+  ) {
+    event.preventDefault()
+    event.stopPropagation()
+    event.dataTransfer.dropEffect = 'move'
+    if (dragOverContainerId !== containerId) setDragOverContainerId(containerId)
+    const nextTarget = canManualReorder && draggedItemId !== itemId ? itemId : null
+    if (dragOverItemId !== nextTarget) setDragOverItemId(nextTarget)
+  }
+
+  function handleItemDrop(
+    event: DragEvent<HTMLElement>,
+    targetContainerId: string,
+    targetItemId: string,
+  ) {
+    event.preventDefault()
+    event.stopPropagation()
+    const itemId = event.dataTransfer.getData('text/plain') || draggedItemId
+    setDragOverContainerId(null)
+    setDragOverItemId(null)
+    setDraggedItemId(null)
+    if (!itemId || itemId === targetItemId) return
+    onMoveItem(itemId, targetContainerId, canManualReorder ? targetItemId : undefined)
   }
 
   const canDeleteContainer = containers.length > 1
@@ -314,6 +352,8 @@ export function PackingBoardView({
                 containerFilteredItems.map((item) => {
                   const packed = isItemPacked(item, packingMode)
                   const isDragging = draggedItemId === item.id
+                  const isCardDropTarget = dragOverItemId === item.id && draggedItemId !== item.id
+                  const containerIdx = containerAllItems.findIndex((i) => i.id === item.id)
                   const itemEst = getItemEstimate(item)
 
                   return (
@@ -323,10 +363,14 @@ export function PackingBoardView({
                       data-testid={`packing-item-${item.id}`}
                       onDragStart={(e) => handleDragStart(e, item.id)}
                       onDragEnd={handleDragEnd}
+                      onDragOver={(e) => handleItemDragOver(e, container.id, item.id)}
+                      onDrop={(e) => handleItemDrop(e, container.id, item.id)}
                       className={`group/card rounded-lg border bg-[var(--bg-surface)] p-2 transition-opacity ${
                         isDragging
                           ? 'border-[var(--accent-plan)] opacity-50'
-                          : 'border-[var(--border-hairline)] hover:border-[var(--accent-plan)]/45'
+                          : isCardDropTarget
+                            ? 'border-[var(--accent-plan)] ring-2 ring-[var(--accent-plan)]'
+                            : 'border-[var(--border-hairline)] hover:border-[var(--accent-plan)]/45'
                       }`}
                     >
                       <div className="flex items-start gap-2">
@@ -389,6 +433,43 @@ export function PackingBoardView({
                       </div>
 
                       <div className="mt-1.5 flex items-center gap-1 border-t border-[var(--border-hairline)]/60 pt-1.5 transition-opacity lg:opacity-65 lg:group-hover/card:opacity-100 lg:focus-within:opacity-100">
+                        <div className="flex shrink-0 items-center gap-0.5">
+                          <button
+                            type="button"
+                            data-testid={`move-packing-up-${item.id}`}
+                            disabled={!canManualReorder || containerIdx <= 0}
+                            onClick={() => onReorderItem(item.id, 'up')}
+                            aria-label={`${item.name} nach oben`}
+                            title={
+                              canManualReorder
+                                ? 'Nach oben'
+                                : 'Für manuelle Reihenfolge Sortierung auf „Manuell“ stellen'
+                            }
+                            className="flex h-6 w-6 items-center justify-center rounded border border-[var(--border-hairline)] text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)] disabled:opacity-30"
+                          >
+                            <ArrowUp className="h-3 w-3" aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            data-testid={`move-packing-down-${item.id}`}
+                            disabled={
+                              !canManualReorder ||
+                              containerIdx === -1 ||
+                              containerIdx >= containerAllItems.length - 1
+                            }
+                            onClick={() => onReorderItem(item.id, 'down')}
+                            aria-label={`${item.name} nach unten`}
+                            title={
+                              canManualReorder
+                                ? 'Nach unten'
+                                : 'Für manuelle Reihenfolge Sortierung auf „Manuell“ stellen'
+                            }
+                            className="flex h-6 w-6 items-center justify-center rounded border border-[var(--border-hairline)] text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)] disabled:opacity-30"
+                          >
+                            <ArrowDown className="h-3 w-3" aria-hidden="true" />
+                          </button>
+                        </div>
+
                         <select
                           aria-label={`Koffer wechseln für ${item.name}`}
                           data-testid={`quick-move-${item.id}`}
