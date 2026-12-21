@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Trash2, X } from 'lucide-react'
-import { SHOPPING_PHASE_LABELS, SHOPPING_PHASES } from '../../types.ts'
-import type { ShoppingItem, ShoppingPhase } from '../../types.ts'
+import type { ShoppingItem, ShoppingPhase, ShoppingPhaseConfig } from '../../types.ts'
 
 export interface ShoppingItemPatch {
   name: string
@@ -14,6 +13,7 @@ export interface ShoppingItemPatch {
 interface ShoppingItemModalProps {
   open: boolean
   item: ShoppingItem | null
+  phases: ShoppingPhaseConfig[]
   existingStores: string[]
   onClose: () => void
   onSave: (id: string, patch: ShoppingItemPatch) => void
@@ -22,6 +22,7 @@ interface ShoppingItemModalProps {
 
 function ShoppingItemModalForm({
   item,
+  phases,
   existingStores,
   onClose,
   onSave,
@@ -120,9 +121,9 @@ function ShoppingItemModalForm({
                 onChange={(e) => setPhase(e.target.value as ShoppingPhase)}
                 className="min-h-[44px] w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 text-sm text-[var(--ink-primary)]"
               >
-                {SHOPPING_PHASES.map((p) => (
-                  <option key={p} value={p}>
-                    {SHOPPING_PHASE_LABELS[p]}
+                {phases.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.shortLabel} · {p.title}
                   </option>
                 ))}
               </select>
@@ -214,6 +215,7 @@ export function ShoppingItemModal(props: ShoppingItemModalProps) {
     <ShoppingItemModalForm
       key={props.item.id}
       item={props.item}
+      phases={props.phases}
       existingStores={props.existingStores}
       onClose={props.onClose}
       onSave={props.onSave}

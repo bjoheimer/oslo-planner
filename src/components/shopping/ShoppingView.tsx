@@ -1,99 +1,100 @@
 import { useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
-import { Check, Eye, EyeOff, Info, Pencil, Plus, Store } from 'lucide-react'
+import {
+  Check,
+  Columns3,
+  Eye,
+  EyeOff,
+  Info,
+  ListChecks,
+  Pencil,
+  Plus,
+  Settings2,
+  Store,
+} from 'lucide-react'
 import { usePlan } from '../../state/usePlan.ts'
-import { SHOPPING_PHASES } from '../../types.ts'
-import type { ShoppingItem, ShoppingPhase } from '../../types.ts'
+import { getSortedShoppingPhases } from '../../types.ts'
+import type { ShoppingItem, ShoppingPhase, ShoppingPhaseConfig } from '../../types.ts'
+import {
+  DeleteStageModal,
+  StageEditModal,
+  StageManagerModal,
+} from '../shared/StageConfigModals.tsx'
+import type { StageConfigEntry, StageConfigPayload } from '../shared/StageConfigModals.tsx'
+import { ShoppingBoardView } from './ShoppingBoardView.tsx'
 import { ShoppingItemModal } from './ShoppingItemModal.tsx'
 import type { ShoppingItemPatch } from './ShoppingItemModal.tsx'
-
-interface ShoppingPhaseMeta {
-  id: ShoppingPhase
-  shortLabel: string
-  title: string
-  subtitle: string
-  hint: string
-}
-
-const SHOPPING_PHASE_META: ShoppingPhaseMeta[] = [
-  {
-    id: 'A-sa-vormittag',
-    shortLabel: 'Phase A',
-    title: 'Sa Vormittag',
-    subtitle: '02.01., 09:00–11:40 · Vor Schlüssel',
-    hint: 'Cluster Furuset / Alnabru (IKEA Furuset ab 10:00, Coop Obs ab 08:00, Normal im Furuset Senter ab 10:00).',
-  },
-  {
-    id: 'B-sa-nachmittag',
-    shortLabel: 'Phase B',
-    title: 'Sa Nachmittag',
-    subtitle: '02.01., 15:00–18:00 · Nach Zimmer-Check',
-    hint: 'Erst im Wohnheim prüfen, was da ist – Supermarkt-Einkauf ist Pflicht vor dem geschlossenen Sonntag!',
-  },
-  {
-    id: 'C-woche-1',
-    shortLabel: 'Phase C',
-    title: 'Erste Woche',
-    subtitle: '04.–10.01. · Winter & Sport',
-    hint: 'Brodder bei Glätte + Supplements (Online-Shops oder vor Ort in Oslo).',
-  },
-  {
-    id: 'D-sommer',
-    shortLabel: 'Phase D',
-    title: 'Sommer',
-    subtitle: 'Mai/Juni · Nordnorwegen-Roadtrip',
-    hint: 'Erst kurz vor dem Sommer-Roadtrip besorgen.',
-  },
-]
 
 interface ShoppingViewProps {
   hideCompleted: boolean
   onToggleHideCompleted: () => void
 }
 
+function toStageEntry(phase: ShoppingPhaseConfig): StageConfigEntry {
+  return {
+    id: phase.id,
+    shortLabel: phase.shortLabel,
+    title: phase.title,
+    secondary: phase.subtitle,
+    hint: phase.hint,
+    order: phase.order,
+  }
+}
+
 export function ShoppingView({ hideCompleted, onToggleHideCompleted }: ShoppingViewProps) {
   const { state, dispatch, showToast } = usePlan()
   const plan = state.plan!
+  const isLocked = plan.isPackingLocked
 
-  const [activePhase, setActivePhase] = useState<ShoppingPhase>('A-sa-vormittag')
+  const phases = useMemo(() => getSortedShoppingPhases(plan), [plan])
+
+  const [viewMode, setViewMode] = useState<'board' | 'focus'>('board')
+  const [activePhase, setActivePhase] = useState<ShoppingPhase>(phases[0]?.id ?? '')
   const [selectedStore, setSelectedStore] = useState<string>('all')
   const [quickName, setQuickName] = useState('')
   const [quickStore, setQuickStore] = useState('')
   const [editingItem, setEditingItem] = useState<ShoppingItem | null>(null)
 
-  const phaseMeta =
-    SHOPPING_PHASE_META.find((m) => m.id === activePhase) ?? SHOPPING_PHASE_META[0]
+  const [managerOpen, setManagerOpen] = useState(false)
+  const [phaseModalState, setPhaseModalState] = useState<{
+    open: boolean
+    mode: 'create' | 'edit'
+    entry: StageConfigEntry | null
+  }>({ open: false, mode: 'create', entry: null })
+  const [deletePhaseTarget, setDeletePhaseTarget] = useState<StageConfigEntry | null>(null)
+
+  const effectiveActivePhase = phases.some((p) => p.id === activePhase)
+    ? activePhase
+    : (phases[0]?.id ?? '')
+  const phaseMeta = phases.find((p) => p.id === effectiveActivePhase) ?? phases[0]
 
   const phaseStats = useMemo(() => {
-    const map: Record<ShoppingPhase, { done: number; total: number; percent: number }> = {
-      'A-sa-vormittag': { done: 0, total: 0, percent: 0 },
-      'B-sa-nachmittag': { done: 0, total: 0, percent: 0 },
-      'C-woche-1': { done: 0, total: 0, percent: 0 },
-      'D-sommer': { done: 0, total: 0, percent: 0 },
+    const map: Record<string, { done: number; total: number; percent: number }> = {}
+    for (const p of phases) {
+      map[p.id] = { done: 0, total: 0, percent: 0 }
     }
     for (const item of plan.shoppingItems) {
+      if (!map[item.phase]) {
+        map[item.phase] = { done: 0, total: 0, percent: 0 }
+      }
       map[item.phase].total += 1
       if (item.bought) map[item.phase].done += 1
     }
-    for (const p of SHOPPING_PHASES) {
-      const { done, total } = map[p]
-      map[p].percent = total > 0 ? Math.round((done / total) * 100) : 0
+    for (const p of phases) {
+      const { done, total } = map[p.id]
+      map[p.id].percent = total > 0 ? Math.round((done / total) * 100) : 0
     }
     return map
-  }, [plan.shoppingItems])
+  }, [phases, plan.shoppingItems])
 
-  const phaseItems = useMemo(
-    () => plan.shoppingItems.filter((item) => item.phase === activePhase),
-    [plan.shoppingItems, activePhase],
-  )
-
-  const availableStores = useMemo(() => {
-    const stores: string[] = []
-    for (const item of phaseItems) {
-      if (!stores.includes(item.store)) stores.push(item.store)
+  const itemCountsByPhase = useMemo(() => {
+    const map: Record<string, number> = {}
+    for (const p of phases) map[p.id] = 0
+    for (const item of plan.shoppingItems) {
+      map[item.phase] = (map[item.phase] ?? 0) + 1
     }
-    return stores
-  }, [phaseItems])
+    return map
+  }, [phases, plan.shoppingItems])
 
   const allKnownStores = useMemo(() => {
     const stores: string[] = []
@@ -103,7 +104,20 @@ export function ShoppingView({ hideCompleted, onToggleHideCompleted }: ShoppingV
     return stores
   }, [plan.shoppingItems])
 
-  const storeCounts = useMemo(() => {
+  const phaseItems = useMemo(
+    () => plan.shoppingItems.filter((item) => item.phase === effectiveActivePhase),
+    [plan.shoppingItems, effectiveActivePhase],
+  )
+
+  const availableStoresInPhase = useMemo(() => {
+    const stores: string[] = []
+    for (const item of phaseItems) {
+      if (!stores.includes(item.store)) stores.push(item.store)
+    }
+    return stores
+  }, [phaseItems])
+
+  const storeCountsInPhase = useMemo(() => {
     const map: Record<string, { done: number; total: number }> = {}
     for (const item of phaseItems) {
       if (!map[item.store]) map[item.store] = { done: 0, total: 0 }
@@ -113,36 +127,57 @@ export function ShoppingView({ hideCompleted, onToggleHideCompleted }: ShoppingV
     return map
   }, [phaseItems])
 
-  const effectiveStore =
-    selectedStore === 'all' || availableStores.includes(selectedStore) ? selectedStore : 'all'
+  const effectiveStoreInPhase =
+    selectedStore === 'all' || availableStoresInPhase.includes(selectedStore)
+      ? selectedStore
+      : 'all'
 
-  const visibleItems = useMemo(
+  const effectiveBoardStore =
+    selectedStore === 'all' || allKnownStores.includes(selectedStore) ? selectedStore : 'all'
+
+  const boardItems = useMemo(
     () =>
-      phaseItems.filter((item) => {
-        if (effectiveStore !== 'all' && item.store !== effectiveStore) return false
+      plan.shoppingItems.filter((item) => {
+        if (effectiveBoardStore !== 'all' && item.store !== effectiveBoardStore) return false
         if (hideCompleted && item.bought) return false
         return true
       }),
-    [phaseItems, effectiveStore, hideCompleted],
+    [plan.shoppingItems, effectiveBoardStore, hideCompleted],
+  )
+
+  const visibleItemsInPhase = useMemo(
+    () =>
+      phaseItems.filter((item) => {
+        if (effectiveStoreInPhase !== 'all' && item.store !== effectiveStoreInPhase) return false
+        if (hideCompleted && item.bought) return false
+        return true
+      }),
+    [phaseItems, effectiveStoreInPhase, hideCompleted],
   )
 
   const groupedByStore = useMemo(() => {
-    const order = effectiveStore === 'all' ? availableStores : [effectiveStore]
+    const order =
+      effectiveStoreInPhase === 'all' ? availableStoresInPhase : [effectiveStoreInPhase]
     return order
       .map((store) => ({
         store,
-        items: visibleItems.filter((item) => item.store === store),
-        stats: storeCounts[store] ?? { done: 0, total: 0 },
+        items: visibleItemsInPhase.filter((item) => item.store === store),
+        stats: storeCountsInPhase[store] ?? { done: 0, total: 0 },
       }))
       .filter((group) => group.items.length > 0)
-  }, [availableStores, effectiveStore, visibleItems, storeCounts])
+  }, [availableStoresInPhase, effectiveStoreInPhase, visibleItemsInPhase, storeCountsInPhase])
 
-  const currentPhaseStats = phaseStats[activePhase]
+  const currentPhaseStats = phaseStats[effectiveActivePhase] ?? { done: 0, total: 0, percent: 0 }
   const defaultQuickStore =
-    effectiveStore !== 'all' ? effectiveStore : (availableStores[0] ?? 'Supermarkt')
+    effectiveStoreInPhase !== 'all'
+      ? effectiveStoreInPhase
+      : (availableStoresInPhase[0] ?? 'Supermarkt')
 
-  function handleSelectPhase(phase: ShoppingPhase) {
-    setActivePhase(phase)
+  const showBoardOnDesktop = !isLocked && viewMode === 'board'
+  const stageEntries = useMemo(() => phases.map(toStageEntry), [phases])
+
+  function handleSelectPhase(phaseId: string) {
+    setActivePhase(phaseId)
     setSelectedStore('all')
   }
 
@@ -155,12 +190,30 @@ export function ShoppingView({ hideCompleted, onToggleHideCompleted }: ShoppingV
       type: 'ADD_SHOPPING_ITEM',
       item: {
         name: trimmedName,
-        phase: activePhase,
+        phase: effectiveActivePhase,
         store: targetStore,
       },
     })
     setQuickName('')
     showToast(`„${trimmedName}“ (${targetStore}) hinzugefügt.`, 'success')
+  }
+
+  function handleBoardQuickAdd(phaseId: string, name: string, store: string) {
+    dispatch({
+      type: 'ADD_SHOPPING_ITEM',
+      item: { name, phase: phaseId, store },
+    })
+    showToast(`„${name}“ (${store}) hinzugefügt.`, 'success')
+  }
+
+  function handleMoveItem(id: string, targetPhaseId: string) {
+    const item = plan.shoppingItems.find((i) => i.id === id)
+    if (!item || item.phase === targetPhaseId) return
+    const target = phases.find((p) => p.id === targetPhaseId)
+    dispatch({ type: 'MOVE_SHOPPING_ITEM', id, targetPhaseId })
+    if (target) {
+      showToast(`„${item.name}“ nach ${target.shortLabel} verschoben.`, 'info')
+    }
   }
 
   function handleSaveItem(id: string, patch: ShoppingItemPatch) {
@@ -179,7 +232,50 @@ export function ShoppingView({ hideCompleted, onToggleHideCompleted }: ShoppingV
     })
   }
 
-  return (
+  function handleSubmitPhaseModal(payload: StageConfigPayload, id?: string) {
+    if (phaseModalState.mode === 'create' || !id) {
+      dispatch({
+        type: 'ADD_SHOPPING_PHASE',
+        phase: {
+          shortLabel: payload.shortLabel,
+          title: payload.title,
+          subtitle: payload.secondary,
+          hint: payload.hint,
+        },
+      })
+      showToast(`Phase „${payload.shortLabel} · ${payload.title}“ angelegt.`, 'success')
+    } else {
+      dispatch({
+        type: 'UPDATE_SHOPPING_PHASE',
+        id,
+        patch: {
+          shortLabel: payload.shortLabel,
+          title: payload.title,
+          subtitle: payload.secondary,
+          hint: payload.hint,
+        },
+      })
+      showToast(`Phase „${payload.shortLabel} · ${payload.title}“ aktualisiert.`, 'success')
+    }
+  }
+
+  function handleConfirmDeletePhase(stageId: string, targetPhaseId?: string) {
+    const target = phases.find((p) => p.id === stageId)
+    dispatch({ type: 'DELETE_SHOPPING_PHASE', id: stageId, targetPhaseId })
+    if (effectiveActivePhase === stageId && targetPhaseId) {
+      setActivePhase(targetPhaseId)
+    }
+    showToast(
+      target ? `Phase „${target.shortLabel}“ gelöscht.` : 'Phase gelöscht.',
+      'info',
+    )
+  }
+
+  function handleReorderPhase(id: string, direction: 'up' | 'down') {
+    dispatch({ type: 'REORDER_SHOPPING_PHASE', id, direction })
+  }
+
+  const focusViewContent = (
     <div className="lg:grid lg:grid-cols-[300px_minmax(0,1fr)] lg:items-start lg:gap-6">
       {/* Desktop Split-View: Linke Phasen- & Laden-Navigation */}
       <aside className="hidden lg:sticky lg:top-[88px] lg:flex lg:flex-col lg:gap-4">
@@ -191,9 +287,9 @@ export function ShoppingView({ hideCompleted, onToggleHideCompleted }: ShoppingV
             Einkaufs-Phasen
           </h3>
           <div className="space-y-1">
-            {SHOPPING_PHASE_META.map((meta) => {
-              const stats = phaseStats[meta.id]
-              const active = meta.id === activePhase
+            {phases.map((meta) => {
+              const stats = phaseStats[meta.id] ?? { done: 0, total: 0, percent: 0 }
+              const active = meta.id === effectiveActivePhase
               return (
                 <button
                   key={meta.id}
@@ -208,16 +304,18 @@ export function ShoppingView({ hideCompleted, onToggleHideCompleted }: ShoppingV
                   }`}
                 >
                   <div className="flex items-baseline justify-between gap-2">
-                    <span className="text-sm font-semibold text-[var(--ink-primary)]">
+                    <span className="truncate text-sm font-semibold text-[var(--ink-primary)]">
                       {meta.shortLabel} · {meta.title}
                     </span>
                     <span className="shrink-0 tabular-nums text-xs font-medium text-[var(--ink-secondary)]">
                       {stats.done}/{stats.total}
                     </span>
                   </div>
-                  <span className="mt-0.5 text-xs text-[var(--ink-secondary)]">
-                    {meta.subtitle}
-                  </span>
+                  {meta.subtitle && (
+                    <span className="mt-0.5 text-xs text-[var(--ink-secondary)]">
+                      {meta.subtitle}
+                    </span>
+                  )}
                   <div className="mt-2 h-1 overflow-hidden rounded-full bg-[var(--bg-subtle)]">
                     <div
                       className="h-full rounded-full bg-[var(--accent-plan)] transition-all"
@@ -235,16 +333,16 @@ export function ShoppingView({ hideCompleted, onToggleHideCompleted }: ShoppingV
           className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3"
         >
           <h3 className="px-2 pb-2 text-xs font-semibold text-[var(--ink-secondary)]">
-            Läden in {phaseMeta.shortLabel}
+            Läden in {phaseMeta?.shortLabel}
           </h3>
           <div className="space-y-1">
             <button
               type="button"
               data-testid="desktop-store-filter-all"
-              aria-pressed={effectiveStore === 'all'}
+              aria-pressed={effectiveStoreInPhase === 'all'}
               onClick={() => setSelectedStore('all')}
               className={`flex min-h-[36px] w-full items-center justify-between gap-2 rounded-md px-2.5 text-sm transition-colors ${
-                effectiveStore === 'all'
+                effectiveStoreInPhase === 'all'
                   ? 'bg-[var(--accent-plan)] font-semibold text-white'
                   : 'font-medium text-[var(--ink-primary)] hover:bg-[var(--bg-canvas)]'
               }`}
@@ -258,9 +356,9 @@ export function ShoppingView({ hideCompleted, onToggleHideCompleted }: ShoppingV
               </span>
             </button>
 
-            {availableStores.map((store) => {
-              const s = storeCounts[store] ?? { done: 0, total: 0 }
-              const active = effectiveStore === store
+            {availableStoresInPhase.map((store) => {
+              const s = storeCountsInPhase[store] ?? { done: 0, total: 0 }
+              const active = effectiveStoreInPhase === store
               return (
                 <button
                   key={store}
@@ -284,26 +382,37 @@ export function ShoppingView({ hideCompleted, onToggleHideCompleted }: ShoppingV
           </div>
         </section>
 
-        <div className="flex items-start gap-2.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--accent-plan-tint)]/55 p-3.5 text-xs leading-relaxed text-[var(--ink-primary)]">
-          <Info
-            className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent-plan)]"
-            aria-hidden="true"
-          />
-          <p>{phaseMeta.hint}</p>
-        </div>
+        {phaseMeta?.hint && (
+          <div className="flex items-start gap-2.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--accent-plan-tint)]/55 p-3.5 text-xs leading-relaxed text-[var(--ink-primary)]">
+            <Info
+              className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent-plan)]"
+              aria-hidden="true"
+            />
+            <p>{phaseMeta.hint}</p>
+          </div>
+        )}
       </aside>
 
       {/* Rechte Arbeitsfläche (und Mobile Laden-Modus) */}
       <div className="min-w-0 space-y-3">
-        {/* Mobile: 4-Phasen-Stepper */}
+        {/* Mobile: Phasen-Stepper */}
         <div
           role="tablist"
           aria-label="Einkaufs-Phase wählen"
-          className="grid grid-cols-4 gap-1.5 lg:hidden"
+          className={
+            phases.length <= 4
+              ? 'grid gap-1.5 lg:hidden'
+              : '-mx-3 flex gap-1.5 overflow-x-auto px-3 pb-0.5 lg:hidden'
+          }
+          style={
+            phases.length <= 4
+              ? { gridTemplateColumns: `repeat(${phases.length}, minmax(0, 1fr))` }
+              : undefined
+          }
         >
-          {SHOPPING_PHASE_META.map((meta) => {
-            const stats = phaseStats[meta.id]
-            const active = meta.id === activePhase
+          {phases.map((meta) => {
+            const stats = phaseStats[meta.id] ?? { done: 0, total: 0, percent: 0 }
+            const active = meta.id === effectiveActivePhase
             return (
               <button
                 key={meta.id}
@@ -312,13 +421,17 @@ export function ShoppingView({ hideCompleted, onToggleHideCompleted }: ShoppingV
                 aria-selected={active}
                 data-testid={`mobile-shop-phase-${meta.id}`}
                 onClick={() => handleSelectPhase(meta.id)}
-                className={`flex min-h-[50px] flex-col items-center justify-center rounded-lg border px-1 transition-colors ${
+                className={`flex min-h-[50px] flex-col items-center justify-center rounded-lg border px-2 transition-colors ${
+                  phases.length > 4 ? 'shrink-0 min-w-[78px]' : ''
+                } ${
                   active
                     ? 'border-[var(--accent-plan)] bg-[var(--accent-plan)] text-white'
                     : 'border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--ink-primary)]'
                 }`}
               >
-                <span className="text-xs font-bold leading-tight">{meta.shortLabel}</span>
+                <span className="whitespace-nowrap text-xs font-bold leading-tight">
+                  {meta.shortLabel}
+                </span>
                 <span className="mt-0.5 tabular-nums text-[11px] leading-tight opacity-85">
                   {stats.done}/{stats.total}
                 </span>
@@ -328,18 +441,23 @@ export function ShoppingView({ hideCompleted, onToggleHideCompleted }: ShoppingV
         </div>
 
         {/* Mobile: Kontext-Hinweis */}
-        <div className="flex items-start gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--accent-plan-tint)]/55 px-3 py-2.5 text-xs leading-relaxed text-[var(--ink-primary)] lg:hidden">
-          <Info
-            className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent-plan)]"
-            aria-hidden="true"
-          />
-          <div>
-            <p className="font-semibold">
-              {phaseMeta.title} · {phaseMeta.subtitle}
-            </p>
-            <p className="mt-0.5 text-[var(--ink-secondary)]">{phaseMeta.hint}</p>
+        {phaseMeta && (
+          <div className="flex items-start gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--accent-plan-tint)]/55 px-3 py-2.5 text-xs leading-relaxed text-[var(--ink-primary)] lg:hidden">
+            <Info
+              className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent-plan)]"
+              aria-hidden="true"
+            />
+            <div className="min-w-0 flex-1">
+              <p className="font-semibold">
+                {phaseMeta.title}
+                {phaseMeta.subtitle ? ` · ${phaseMeta.subtitle}` : ''}
+              </p>
+              {phaseMeta.hint && (
+                <p className="mt-0.5 text-[var(--ink-secondary)]">{phaseMeta.hint}</p>
+              )}
+            </div>
           </div>
-        </div>
+        )}
 
         {/* Mobile: Dynamische Laden-Chips */}
         <div
@@ -350,11 +468,11 @@ export function ShoppingView({ hideCompleted, onToggleHideCompleted }: ShoppingV
           <button
             type="button"
             role="tab"
-            aria-selected={effectiveStore === 'all'}
+            aria-selected={effectiveStoreInPhase === 'all'}
             data-testid="mobile-store-chip-all"
             onClick={() => setSelectedStore('all')}
             className={`inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold transition-colors ${
-              effectiveStore === 'all'
+              effectiveStoreInPhase === 'all'
                 ? 'border-[var(--accent-plan)] bg-[var(--accent-plan)] text-white'
                 : 'border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--ink-primary)]'
             }`}
@@ -365,9 +483,9 @@ export function ShoppingView({ hideCompleted, onToggleHideCompleted }: ShoppingV
             </span>
           </button>
 
-          {availableStores.map((store) => {
-            const s = storeCounts[store] ?? { done: 0, total: 0 }
-            const active = effectiveStore === store
+          {availableStoresInPhase.map((store) => {
+            const s = storeCountsInPhase[store] ?? { done: 0, total: 0 }
+            const active = effectiveStoreInPhase === store
             return (
               <button
                 key={store}
@@ -396,32 +514,44 @@ export function ShoppingView({ hideCompleted, onToggleHideCompleted }: ShoppingV
           <div className="flex flex-wrap items-center justify-between gap-2 pb-3">
             <div>
               <h3 className="text-sm font-bold text-[var(--ink-primary)]">
-                {phaseMeta.shortLabel} · {phaseMeta.title}
-                {effectiveStore !== 'all' ? ` — ${effectiveStore}` : ''}
+                {phaseMeta?.shortLabel} · {phaseMeta?.title}
+                {effectiveStoreInPhase !== 'all' ? ` — ${effectiveStoreInPhase}` : ''}
               </h3>
               <p className="tabular-nums text-xs text-[var(--ink-secondary)]">
                 {currentPhaseStats.done} von {currentPhaseStats.total} Artikeln gekauft
               </p>
             </div>
 
-            <button
-              type="button"
-              data-testid="shopping-hide-bought"
-              aria-pressed={hideCompleted}
-              onClick={onToggleHideCompleted}
-              className={`inline-flex min-h-[40px] items-center gap-2 rounded-md border px-3 text-xs font-semibold transition-colors ${
-                hideCompleted
-                  ? 'border-[var(--accent-plan)] bg-[var(--accent-plan-tint)] text-[var(--accent-plan)]'
-                  : 'border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]'
-              }`}
-            >
-              {hideCompleted ? (
-                <EyeOff className="h-4 w-4 shrink-0" aria-hidden="true" />
-              ) : (
-                <Eye className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <div className="flex flex-wrap items-center gap-2">
+              {!isLocked && (
+                <button
+                  type="button"
+                  onClick={() => setManagerOpen(true)}
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 text-xs font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--bg-subtle)] lg:hidden"
+                >
+                  <Settings2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  Phasen
+                </button>
               )}
-              Gekaufte ausblenden
-            </button>
+              <button
+                type="button"
+                data-testid="shopping-hide-bought"
+                aria-pressed={hideCompleted}
+                onClick={onToggleHideCompleted}
+                className={`inline-flex min-h-[44px] items-center gap-2 rounded-md border px-3 text-xs font-semibold transition-colors lg:min-h-[40px] ${
+                  hideCompleted
+                    ? 'border-[var(--accent-plan)] bg-[var(--accent-plan-tint)] text-[var(--accent-plan)]'
+                    : 'border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]'
+                }`}
+              >
+                {hideCompleted ? (
+                  <EyeOff className="h-4 w-4 shrink-0" aria-hidden="true" />
+                ) : (
+                  <Eye className="h-4 w-4 shrink-0" aria-hidden="true" />
+                )}
+                Gekaufte ausblenden
+              </button>
+            </div>
           </div>
 
           <form
@@ -579,15 +709,184 @@ export function ShoppingView({ hideCompleted, onToggleHideCompleted }: ShoppingV
           </div>
         )}
       </div>
+    </div>
+  )
+
+  return (
+    <div className="space-y-4">
+      {/* Desktop Toolbar (nur im Planungsmodus) */}
+      {!isLocked && (
+        <div className="hidden flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-2.5 lg:flex">
+          <div className="flex flex-wrap items-center gap-2">
+            <div
+              role="group"
+              aria-label="Ansicht wechseln"
+              className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-0.5"
+            >
+              <button
+                type="button"
+                data-testid="shopping-view-board"
+                aria-pressed={viewMode === 'board'}
+                onClick={() => setViewMode('board')}
+                className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-md px-3 text-xs font-semibold transition-colors ${
+                  viewMode === 'board'
+                    ? 'bg-[var(--accent-plan)] text-white'
+                    : 'text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]'
+                }`}
+              >
+                <Columns3 className="h-3.5 w-3.5" aria-hidden="true" />
+                Board
+              </button>
+              <button
+                type="button"
+                data-testid="shopping-view-focus"
+                aria-pressed={viewMode === 'focus'}
+                onClick={() => setViewMode('focus')}
+                className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-md px-3 text-xs font-semibold transition-colors ${
+                  viewMode === 'focus'
+                    ? 'bg-[var(--accent-plan)] text-white'
+                    : 'text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]'
+                }`}
+              >
+                <ListChecks className="h-3.5 w-3.5" aria-hidden="true" />
+                Fokus
+              </button>
+            </div>
+
+            {viewMode === 'board' && (
+              <>
+                <label htmlFor="board-store-filter" className="sr-only">
+                  Nach Laden filtern
+                </label>
+                <select
+                  id="board-store-filter"
+                  data-testid="shopping-board-store-filter"
+                  value={effectiveBoardStore}
+                  onChange={(e) => setSelectedStore(e.target.value)}
+                  className="h-9 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-2.5 text-xs font-medium text-[var(--ink-primary)]"
+                >
+                  <option value="all">Alle Läden ({allKnownStores.length})</option>
+                  {allKnownStores.map((store) => (
+                    <option key={store} value={store}>
+                      {store}
+                    </option>
+                  ))}
+                </select>
+
+                <button
+                  type="button"
+                  data-testid="shopping-hide-bought-board"
+                  aria-pressed={hideCompleted}
+                  onClick={onToggleHideCompleted}
+                  className={`inline-flex h-9 items-center gap-1.5 rounded-md border px-3 text-xs font-semibold transition-colors ${
+                    hideCompleted
+                      ? 'border-[var(--accent-plan)] bg-[var(--accent-plan-tint)] text-[var(--accent-plan)]'
+                      : 'border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]'
+                  }`}
+                >
+                  {hideCompleted ? (
+                    <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+                  ) : (
+                    <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                  Gekaufte ausblenden
+                </button>
+              </>
+            )}
+          </div>
+
+          <button
+            type="button"
+            data-testid="manage-shopping-phases-btn"
+            onClick={() => setManagerOpen(true)}
+            className="inline-flex h-9 items-center gap-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 text-xs font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
+          >
+            <Settings2 className="h-3.5 w-3.5" aria-hidden="true" />
+            Phasen verwalten
+          </button>
+        </div>
+      )}
+
+      {/* Desktop Board-Ansicht (nur entsperrt + Desktop) */}
+      {showBoardOnDesktop && (
+        <div className="hidden lg:block">
+          <ShoppingBoardView
+            phases={phases}
+            items={boardItems}
+            allItemsByPhase={phaseStats}
+            selectedStore={effectiveBoardStore}
+            allKnownStores={allKnownStores}
+            hideCompleted={hideCompleted}
+            onToggleItem={(id) => dispatch({ type: 'TOGGLE_SHOPPING_ITEM', id })}
+            onMoveItem={handleMoveItem}
+            onEditItem={(item) => setEditingItem(item)}
+            onDeleteItem={handleDeleteItem}
+            onQuickAddItem={handleBoardQuickAdd}
+            onEditPhase={(phase) =>
+              setPhaseModalState({ open: true, mode: 'edit', entry: toStageEntry(phase) })
+            }
+            onDeletePhase={(phase) => setDeletePhaseTarget(toStageEntry(phase))}
+            onReorderPhase={handleReorderPhase}
+            onAddPhase={() => setPhaseModalState({ open: true, mode: 'create', entry: null })}
+          />
+        </div>
+      )}
+
+      {/* Fokus-Ansicht: immer auf Mobile, immer wenn fixiert, optional auf Desktop */}
+      <div className={showBoardOnDesktop ? 'lg:hidden' : 'block'}>{focusViewContent}</div>
 
       <ShoppingItemModal
         open={editingItem !== null}
         item={editingItem}
+        phases={phases}
         existingStores={allKnownStores}
         onClose={() => setEditingItem(null)}
         onSave={handleSaveItem}
         onDelete={handleDeleteItem}
       />
+
+      {!isLocked && (
+        <>
+          <StageManagerModal
+            open={managerOpen}
+            title="Einkaufs-Phasen verwalten"
+            entityLabel="Phase"
+            stages={stageEntries}
+            itemCounts={itemCountsByPhase}
+            onClose={() => setManagerOpen(false)}
+            onAdd={() => setPhaseModalState({ open: true, mode: 'create', entry: null })}
+            onEdit={(entry) => setPhaseModalState({ open: true, mode: 'edit', entry })}
+            onDelete={(entry) => setDeletePhaseTarget(entry)}
+            onReorder={handleReorderPhase}
+          />
+
+          <StageEditModal
+            open={phaseModalState.open}
+            mode={phaseModalState.mode}
+            initial={phaseModalState.entry}
+            entityLabel="Einkaufs-Phase"
+            shortLabelPlaceholder="z. B. Phase E"
+            titlePlaceholder="z. B. Zweite Woche"
+            secondaryLabel="Zeitraum / Untertitel"
+            secondaryPlaceholder="z. B. 11.–17.01. · Nachbestellung"
+            hintPlaceholder="Kurzer Hinweis für diesen Einkaufs-Abschnitt"
+            onClose={() => setPhaseModalState((prev) => ({ ...prev, open: false }))}
+            onSubmit={handleSubmitPhaseModal}
+          />
+
+          <DeleteStageModal
+            open={deletePhaseTarget !== null}
+            stage={deletePhaseTarget}
+            allStages={stageEntries}
+            itemCount={deletePhaseTarget ? (itemCountsByPhase[deletePhaseTarget.id] ?? 0) : 0}
+            entityLabel="Einkaufs-Phase"
+            itemLabelSingular="Artikel"
+            itemLabelPlural="Artikel"
+            onClose={() => setDeletePhaseTarget(null)}
+            onConfirm={handleConfirmDeletePhase}
+          />
+        </>
+      )}
     </div>
   )
 }

@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Trash2, X } from 'lucide-react'
-import { PLAN_STAGE_LABELS } from '../../types.ts'
 import type { PlanStage, PlanTask } from '../../types.ts'
 
 export interface PlanTaskPatch {
@@ -11,10 +10,15 @@ export interface PlanTaskPatch {
   note?: string
 }
 
+export interface StageOption {
+  id: string
+  label: string
+}
+
 interface PlanTaskModalProps {
   open: boolean
   task: PlanTask | null
-  allowedStages: readonly PlanStage[]
+  stageOptions: StageOption[]
   onClose: () => void
   onSave: (id: string, patch: PlanTaskPatch) => void
   onDelete: (id: string) => void
@@ -22,7 +26,7 @@ interface PlanTaskModalProps {
 
 function PlanTaskModalForm({
   task,
-  allowedStages,
+  stageOptions,
   onClose,
   onSave,
   onDelete,
@@ -105,9 +109,9 @@ function PlanTaskModalForm({
           </div>
 
           <div
-            className={`grid grid-cols-1 gap-3 ${allowedStages.length > 1 ? 'sm:grid-cols-2' : ''}`}
+            className={`grid grid-cols-1 gap-3 ${stageOptions.length > 1 ? 'sm:grid-cols-2' : ''}`}
           >
-            {allowedStages.length > 1 && (
+            {stageOptions.length > 1 && (
               <div>
                 <label
                   htmlFor="task-edit-stage"
@@ -119,12 +123,12 @@ function PlanTaskModalForm({
                   id="task-edit-stage"
                   data-testid="task-modal-stage"
                   value={stage}
-                  onChange={(e) => setStage(e.target.value as PlanStage)}
+                  onChange={(e) => setStage(e.target.value)}
                   className="min-h-[44px] w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 text-sm text-[var(--ink-primary)]"
                 >
-                  {allowedStages.map((s) => (
-                    <option key={s} value={s}>
-                      {PLAN_STAGE_LABELS[s]}
+                  {stageOptions.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.label}
                     </option>
                   ))}
                 </select>
@@ -212,7 +216,7 @@ export function PlanTaskModal(props: PlanTaskModalProps) {
     <PlanTaskModalForm
       key={props.task.id}
       task={props.task}
-      allowedStages={props.allowedStages}
+      stageOptions={props.stageOptions}
       onClose={props.onClose}
       onSave={props.onSave}
       onDelete={props.onDelete}

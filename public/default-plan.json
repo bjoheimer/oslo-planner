@@ -430,6 +430,40 @@
       "packedReturn": false
     }
   ],
+  "shoppingPhases": [
+    {
+      "id": "A-sa-vormittag",
+      "shortLabel": "Phase A",
+      "title": "Sa Vormittag",
+      "subtitle": "02.01., 09:00–11:40 · Vor Schlüssel",
+      "hint": "Cluster Furuset / Alnabru (IKEA Furuset ab 10:00, Coop Obs ab 08:00, Normal im Furuset Senter ab 10:00).",
+      "order": 0
+    },
+    {
+      "id": "B-sa-nachmittag",
+      "shortLabel": "Phase B",
+      "title": "Sa Nachmittag",
+      "subtitle": "02.01., 15:00–18:00 · Nach Zimmer-Check",
+      "hint": "Erst im Wohnheim prüfen, was da ist – Supermarkt-Einkauf ist Pflicht vor dem geschlossenen Sonntag!",
+      "order": 1
+    },
+    {
+      "id": "C-woche-1",
+      "shortLabel": "Phase C",
+      "title": "Erste Woche",
+      "subtitle": "04.–10.01. · Winter & Sport",
+      "hint": "Brodder bei Glätte + Supplements (Online-Shops oder vor Ort in Oslo).",
+      "order": 2
+    },
+    {
+      "id": "D-sommer",
+      "shortLabel": "Phase D",
+      "title": "Sommer",
+      "subtitle": "Mai/Juni · Nordnorwegen-Roadtrip",
+      "hint": "Erst kurz vor dem Sommer-Roadtrip besorgen.",
+      "order": 3
+    }
+  ],
   "shoppingItems": [
     {
       "id": "shop-001",
@@ -564,6 +598,32 @@
       "store": "Apotek 1",
       "note": "Für Sommer-Wanderungen",
       "bought": false
+    }
+  ],
+  "arrivalStages": [
+    {
+      "id": "tag-1-einzug",
+      "shortLabel": "Tag 1",
+      "dateLabel": "Sa, 02.01.",
+      "title": "Einzug & Shopping",
+      "hint": "Letzter regulärer Einkaufstag vor dem geschlossenen Sonntag – gültigen Ausweis/Reisepass zur SiO-Schlüsselabholung mitnehmen.",
+      "order": 0
+    },
+    {
+      "id": "tag-2-sonntag",
+      "shortLabel": "Tag 2",
+      "dateLabel": "So, 03.01.",
+      "title": "Ankommen & Online-Orga",
+      "hint": "Fast alle regulären Geschäfte sind geschlossen (nur kleine Søndagsåpent-Supermärkte wie Joker/Bunnpris offen).",
+      "order": 1
+    },
+    {
+      "id": "woche-1",
+      "shortLabel": "Woche 1",
+      "dateLabel": "04.–10.01.",
+      "title": "Uni, UDI & Alltag",
+      "hint": "Für den UDI-Termin: Ausweis/Reisepass, Zulassungsbescheid, Mietvertrag, EHIC/Auslands-KV & Grant Agreement bereithalten.",
+      "order": 2
     }
   ],
   "planTasks": [

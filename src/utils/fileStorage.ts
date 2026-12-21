@@ -1,12 +1,13 @@
 import {
   CONTAINER_CATEGORIES,
+  DEFAULT_ARRIVAL_STAGES,
+  DEFAULT_SHOPPING_PHASES,
   ITEM_SUB_TYPES,
   PACKING_MODES,
   PACKING_PURPOSES,
-  PLAN_STAGES,
-  SHOPPING_PHASES,
 } from '../types.ts'
 import type {
+  ArrivalStageConfig,
   Container,
   FileSystemFileHandleLike,
   ImportConflictReason,
@@ -15,6 +16,7 @@ import type {
   PlanValidationResult,
   PortablePlanFile,
   ShoppingItem,
+  ShoppingPhaseConfig,
   WorkingCacheRecord,
 } from '../types.ts'
 
@@ -282,6 +284,64 @@ export function validatePortablePlanFile(input: unknown): PlanValidationResult {
     })
   }
 
+  const shoppingPhases: ShoppingPhaseConfig[] = []
+  const shoppingPhaseIds = new Set<string>()
+  if (input.shoppingPhases === undefined) {
+    for (const phase of DEFAULT_SHOPPING_PHASES) {
+      shoppingPhases.push({ ...phase })
+      shoppingPhaseIds.add(phase.id)
+    }
+  } else if (!Array.isArray(input.shoppingPhases) || input.shoppingPhases.length === 0) {
+    errors.push('Optionales Feld "shoppingPhases" muss ein nicht-leeres Array sein.')
+  } else {
+    input.shoppingPhases.forEach((raw, index) => {
+      const prefix = `shoppingPhases[${index}]`
+      if (!isRecord(raw)) {
+        errors.push(`${prefix} ist kein Objekt.`)
+        return
+      }
+      if (!isNonEmptyString(raw.id)) {
+        errors.push(`${prefix}.id fehlt oder ist leer.`)
+        return
+      }
+      if (shoppingPhaseIds.has(raw.id)) {
+        errors.push(`Doppelte Einkaufs-Phasen-ID "${raw.id}".`)
+        return
+      }
+      if (!isNonEmptyString(raw.shortLabel)) {
+        errors.push(`${prefix}.shortLabel fehlt oder ist leer.`)
+        return
+      }
+      if (!isNonEmptyString(raw.title)) {
+        errors.push(`${prefix}.title fehlt oder ist leer.`)
+        return
+      }
+      if (raw.subtitle !== undefined && typeof raw.subtitle !== 'string') {
+        errors.push(`${prefix}.subtitle muss ein String sein.`)
+        return
+      }
+      if (raw.hint !== undefined && typeof raw.hint !== 'string') {
+        errors.push(`${prefix}.hint muss ein String sein.`)
+        return
+      }
+      if (typeof raw.order !== 'number' || !Number.isFinite(raw.order)) {
+        errors.push(`${prefix}.order muss eine Zahl sein.`)
+        return
+      }
+
+      shoppingPhaseIds.add(raw.id)
+      const entry: ShoppingPhaseConfig = {
+        id: raw.id,
+        shortLabel: raw.shortLabel,
+        title: raw.title,
+        order: raw.order,
+      }
+      if (raw.subtitle !== undefined && raw.subtitle.trim() !== '') entry.subtitle = raw.subtitle
+      if (raw.hint !== undefined && raw.hint.trim() !== '') entry.hint = raw.hint
+      shoppingPhases.push(entry)
+    })
+  }
+
   const shoppingItems: ShoppingItem[] = []
   const shoppingIds = new Set<string>()
   if (!Array.isArray(input.shoppingItems)) {
@@ -305,8 +365,10 @@ export function validatePortablePlanFile(input: unknown): PlanValidationResult {
         errors.push(`${prefix}.name fehlt oder ist leer.`)
         return
       }
-      if (!isOneOf(SHOPPING_PHASES, raw.phase)) {
-        errors.push(`${prefix}.phase ist ungültig (${String(raw.phase)}).`)
+      if (!isNonEmptyString(raw.phase) || !shoppingPhaseIds.has(raw.phase)) {
+        errors.push(
+          `${prefix}.phase ("${String(raw.phase)}") verweist auf keine vorhandene Einkaufs-Phase.`,
+        )
         return
       }
       if (!isNonEmptyString(raw.store)) {
@@ -335,6 +397,68 @@ export function validatePortablePlanFile(input: unknown): PlanValidationResult {
     })
   }
 
+  const arrivalStages: ArrivalStageConfig[] = []
+  const arrivalStageIds = new Set<string>()
+  if (input.arrivalStages === undefined) {
+    for (const stage of DEFAULT_ARRIVAL_STAGES) {
+      arrivalStages.push({ ...stage })
+      arrivalStageIds.add(stage.id)
+    }
+  } else if (!Array.isArray(input.arrivalStages) || input.arrivalStages.length === 0) {
+    errors.push('Optionales Feld "arrivalStages" muss ein nicht-leeres Array sein.')
+  } else {
+    input.arrivalStages.forEach((raw, index) => {
+      const prefix = `arrivalStages[${index}]`
+      if (!isRecord(raw)) {
+        errors.push(`${prefix} ist kein Objekt.`)
+        return
+      }
+      if (!isNonEmptyString(raw.id)) {
+        errors.push(`${prefix}.id fehlt oder ist leer.`)
+        return
+      }
+      if (raw.id === 'vorab') {
+        errors.push(`${prefix}.id darf nicht "vorab" sein (reserviert).`)
+        return
+      }
+      if (arrivalStageIds.has(raw.id)) {
+        errors.push(`Doppelte Ankunfts-Abschnitts-ID "${raw.id}".`)
+        return
+      }
+      if (!isNonEmptyString(raw.shortLabel)) {
+        errors.push(`${prefix}.shortLabel fehlt oder ist leer.`)
+        return
+      }
+      if (!isNonEmptyString(raw.title)) {
+        errors.push(`${prefix}.title fehlt oder ist leer.`)
+        return
+      }
+      if (raw.dateLabel !== undefined && typeof raw.dateLabel !== 'string') {
+        errors.push(`${prefix}.dateLabel muss ein String sein.`)
+        return
+      }
+      if (raw.hint !== undefined && typeof raw.hint !== 'string') {
+        errors.push(`${prefix}.hint muss ein String sein.`)
+        return
+      }
+      if (typeof raw.order !== 'number' || !Number.isFinite(raw.order)) {
+        errors.push(`${prefix}.order muss eine Zahl sein.`)
+        return
+      }
+
+      arrivalStageIds.add(raw.id)
+      const entry: ArrivalStageConfig = {
+        id: raw.id,
+        shortLabel: raw.shortLabel,
+        title: raw.title,
+        order: raw.order,
+      }
+      if (raw.dateLabel !== undefined && raw.dateLabel.trim() !== '') entry.dateLabel = raw.dateLabel
+      if (raw.hint !== undefined && raw.hint.trim() !== '') entry.hint = raw.hint
+      arrivalStages.push(entry)
+    })
+  }
+
   const planTasks: PlanTask[] = []
   const taskIds = new Set<string>()
   if (!Array.isArray(input.planTasks)) {
@@ -354,8 +478,13 @@ export function validatePortablePlanFile(input: unknown): PlanValidationResult {
         errors.push(`Doppelte Aufgaben-ID "${raw.id}".`)
         return
       }
-      if (!isOneOf(PLAN_STAGES, raw.stage)) {
-        errors.push(`${prefix}.stage ist ungültig (${String(raw.stage)}).`)
+      if (
+        !isNonEmptyString(raw.stage) ||
+        (raw.stage !== 'vorab' && !arrivalStageIds.has(raw.stage))
+      ) {
+        errors.push(
+          `${prefix}.stage ("${String(raw.stage)}") verweist auf keinen vorhandenen Abschnitt.`,
+        )
         return
       }
       if (raw.timeWindow !== undefined && typeof raw.timeWindow !== 'string') {
@@ -401,7 +530,9 @@ export function validatePortablePlanFile(input: unknown): PlanValidationResult {
     packingMode: input.packingMode as PortablePlanFile['packingMode'],
     containers,
     packingItems,
+    shoppingPhases,
     shoppingItems,
+    arrivalStages,
     planTasks,
   }
   if (input.lockedAt !== undefined) {
@@ -476,6 +607,48 @@ export function sanitizePortablePlan(plan: PortablePlanFile): PortablePlanFile {
       if (task.note !== undefined && task.note !== '') entry.note = task.note
       return entry
     }),
+  }
+
+  if (plan.shoppingPhases && plan.shoppingPhases.length > 0) {
+    clean.shoppingPhases = plan.shoppingPhases
+      .slice()
+      .sort((a, b) => a.order - b.order)
+      .map((phase, index) => {
+        const entry: ShoppingPhaseConfig = {
+          id: phase.id,
+          shortLabel: phase.shortLabel,
+          title: phase.title,
+          order: index,
+        }
+        if (phase.subtitle !== undefined && phase.subtitle.trim() !== '') {
+          entry.subtitle = phase.subtitle.trim()
+        }
+        if (phase.hint !== undefined && phase.hint.trim() !== '') {
+          entry.hint = phase.hint.trim()
+        }
+        return entry
+      })
+  }
+
+  if (plan.arrivalStages && plan.arrivalStages.length > 0) {
+    clean.arrivalStages = plan.arrivalStages
+      .slice()
+      .sort((a, b) => a.order - b.order)
+      .map((stage, index) => {
+        const entry: ArrivalStageConfig = {
+          id: stage.id,
+          shortLabel: stage.shortLabel,
+          title: stage.title,
+          order: index,
+        }
+        if (stage.dateLabel !== undefined && stage.dateLabel.trim() !== '') {
+          entry.dateLabel = stage.dateLabel.trim()
+        }
+        if (stage.hint !== undefined && stage.hint.trim() !== '') {
+          entry.hint = stage.hint.trim()
+        }
+        return entry
+      })
   }
 
   if (plan.lockedAt !== undefined) {

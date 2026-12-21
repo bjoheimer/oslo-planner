@@ -6,7 +6,7 @@ import type { PlanTask } from '../../types.ts'
 import { PlanTaskModal } from './PlanTaskModal.tsx'
 import type { PlanTaskPatch } from './PlanTaskModal.tsx'
 
-const VORAB_STAGES = ['vorab'] as const
+const VORAB_STAGE_OPTIONS = [{ id: 'vorab', label: 'Vorab' }]
 
 interface VorabViewProps {
   hideCompleted: boolean
@@ -186,7 +186,7 @@ export function VorabView({ hideCompleted }: VorabViewProps) {
       <PlanTaskModal
         open={editingTask !== null}
         task={editingTask}
-        allowedStages={VORAB_STAGES}
+        stageOptions={VORAB_STAGE_OPTIONS}
         onClose={() => setEditingTask(null)}
         onSave={handleSaveTask}
         onDelete={handleDeleteTask}

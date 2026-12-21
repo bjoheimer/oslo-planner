@@ -226,15 +226,61 @@ test.describe('Desktop (1440×900)', () => {
     ).toBeVisible()
   })
 
-  test('Vorab, Einkauf (Split-View) & Ankunft', async ({ page }) => {
+  test('Vorab, Einkauf (Kanban + Fokus), Ankunft (Kanban + Fokus) & Fixiert-Sperre', async ({
+    page,
+  }) => {
     await page.goto('/', { waitUntil: 'networkidle' })
 
     // Vorab
     await page.locator('aside nav button', { hasText: 'Vorab' }).click()
     await expect(page.locator('[data-testid^="plan-task-"]')).toHaveCount(3)
 
-    // Einkaufen
+    // Einkaufen: Standard auf Desktop entsperrt ist Kanban-Board (4 Phasen)
     await page.locator('aside nav button', { hasText: 'Einkaufen' }).click()
+    await expect(page.getByTestId('shopping-board')).toBeVisible()
+    await expect(page.locator('[data-testid^="shopping-board-col-"]')).toHaveCount(4)
+
+    // Quick-Move: shop-010 (A) -> B-sa-nachmittag und zurück
+    await page.getByTestId('quick-move-shop-shop-010').selectOption('B-sa-nachmittag')
+    await expect(
+      page.getByTestId('shopping-board-col-B-sa-nachmittag').getByTestId('shopping-card-shop-010'),
+    ).toBeVisible()
+
+    // HTML5 Drag & Drop: shop-010 zurück nach A-sa-vormittag (Header als Ziel)
+    await page
+      .getByTestId('shopping-card-shop-010')
+      .dragTo(page.getByTestId('shopping-board-col-A-sa-vormittag').locator('header'))
+    await expect(
+      page.getByTestId('shopping-board-col-A-sa-vormittag').getByTestId('shopping-card-shop-010'),
+    ).toBeVisible()
+
+    // Neue Phase anlegen ("Phase E"), Item verschieben, Phase löschen mit Migration nach A
+    await page.getByTestId('board-add-shopping-phase-btn').click()
+    await page.getByTestId('stage-modal-short').fill('Phase E')
+    await page.getByTestId('stage-modal-title').fill('Nachbestellung')
+    await page.getByTestId('stage-modal-submit').click()
+    await expect(page.locator('[data-testid^="shopping-board-col-"]')).toHaveCount(5)
+
+    const phaseECol = page.locator('[data-testid^="shopping-board-col-"]', {
+      has: page.locator('h3', { hasText: 'Phase E' }),
+    })
+    const phaseEId = ((await phaseECol.getAttribute('data-testid')) ?? '').replace(
+      'shopping-board-col-',
+      '',
+    )
+    await page.getByTestId('quick-move-shop-shop-010').selectOption(phaseEId)
+    await expect(phaseECol.getByTestId('shopping-card-shop-010')).toBeVisible()
+
+    await page.getByTestId(`delete-shopping-phase-col-${phaseEId}`).click()
+    await page.getByTestId('delete-stage-target').selectOption('A-sa-vormittag')
+    await page.getByTestId('confirm-delete-stage').click()
+    await expect(page.locator('[data-testid^="shopping-board-col-"]')).toHaveCount(4)
+    await expect(
+      page.getByTestId('shopping-board-col-A-sa-vormittag').getByTestId('shopping-card-shop-010'),
+    ).toBeVisible()
+
+    // Wechsel in Fokus-Ansicht (Split-View) & Laden-Filter prüfen
+    await page.getByTestId('shopping-view-focus').click()
     await expect(page.locator('[data-testid^="shopping-item-"]')).toHaveCount(10)
 
     await page.getByTestId('desktop-store-filter-IKEA Furuset').click()
@@ -252,13 +298,64 @@ test.describe('Desktop (1440×900)', () => {
     await page.getByTestId('shopping-hide-bought').click()
     await expect(page.locator('[data-testid^="shopping-item-"]')).toHaveCount(1)
 
-    // Ankunft
+    // Ankunft: Standard auf Desktop entsperrt ist Kanban-Board (3 Abschnitte)
     await page.locator('aside nav button', { hasText: 'Ankunft' }).click()
+    await expect(page.getByTestId('ankunft-board')).toBeVisible()
+    await expect(page.locator('[data-testid^="ankunft-board-col-"]')).toHaveCount(3)
+
+    // Quick-Move + DnD zwischen Abschnitten
+    await page.getByTestId('quick-move-task-task-008').selectOption('tag-2-sonntag')
+    await expect(
+      page.getByTestId('ankunft-board-col-tag-2-sonntag').getByTestId('ankunft-card-task-008'),
+    ).toBeVisible()
+    await page
+      .getByTestId('ankunft-card-task-008')
+      .dragTo(page.getByTestId('ankunft-board-col-tag-1-einzug').locator('header'))
+    await expect(
+      page.getByTestId('ankunft-board-col-tag-1-einzug').getByTestId('ankunft-card-task-008'),
+    ).toBeVisible()
+
+    // Neuen Abschnitt anlegen, Aufgabe verschieben, Abschnitt löschen mit Migration
+    await page.getByTestId('board-add-arrival-stage-btn').click()
+    await page.getByTestId('stage-modal-short').fill('Woche 2')
+    await page.getByTestId('stage-modal-title').fill('Alltag')
+    await page.getByTestId('stage-modal-secondary').fill('11.–17.01.')
+    await page.getByTestId('stage-modal-submit').click()
+    await expect(page.locator('[data-testid^="ankunft-board-col-"]')).toHaveCount(4)
+
+    const woche2Col = page.locator('[data-testid^="ankunft-board-col-"]', {
+      has: page.locator('h3', { hasText: 'Woche 2' }),
+    })
+    const woche2Id = ((await woche2Col.getAttribute('data-testid')) ?? '').replace(
+      'ankunft-board-col-',
+      '',
+    )
+    await page.getByTestId('quick-move-task-task-008').selectOption(woche2Id)
+    await expect(woche2Col.getByTestId('ankunft-card-task-008')).toBeVisible()
+
+    await page.getByTestId(`delete-arrival-stage-col-${woche2Id}`).click()
+    await page.getByTestId('delete-stage-target').selectOption('tag-1-einzug')
+    await page.getByTestId('confirm-delete-stage').click()
+    await expect(page.locator('[data-testid^="ankunft-board-col-"]')).toHaveCount(3)
+    await expect(
+      page.getByTestId('ankunft-board-col-tag-1-einzug').getByTestId('ankunft-card-task-008'),
+    ).toBeVisible()
+
+    // Fokus-Ansicht auf Ankunft
+    await page.getByTestId('ankunft-view-focus').click()
     await expect(page.locator('[data-testid^="plan-task-"]')).toHaveCount(5)
     await page.getByTestId('desktop-stage-tag-2-sonntag').click()
     await expect(page.locator('[data-testid^="plan-task-"]')).toHaveCount(3)
     await page.getByTestId('desktop-stage-woche-1').click()
     await expect(page.locator('[data-testid^="plan-task-"]')).toHaveCount(3)
+
+    // Fixiert-Modus erzwingt Fokus-Ansicht ohne Board-/Struktur-Controls
+    await page.getByTestId('desktop-lock-toggle').click()
+    await expect(page.getByTestId('ankunft-board')).toHaveCount(0)
+    await expect(page.getByTestId('manage-arrival-stages-btn')).toHaveCount(0)
+    await page.locator('aside nav button', { hasText: 'Einkaufen' }).click()
+    await expect(page.getByTestId('shopping-board')).toHaveCount(0)
+    await expect(page.getByTestId('manage-shopping-phases-btn')).toHaveCount(0)
 
     // Rechtliches-Modal: Impressum, Datenschutz & Lizenzen prüfen
     await page.getByTestId('legal-link-impressum').click()

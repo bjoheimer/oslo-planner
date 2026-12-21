@@ -89,6 +89,52 @@ export interface PackingItem {
   packedReturn: boolean
 }
 
+export type ShoppingPhase = string
+
+export interface ShoppingPhaseConfig {
+  id: string
+  shortLabel: string
+  title: string
+  subtitle?: string
+  hint?: string
+  order: number
+}
+
+export const DEFAULT_SHOPPING_PHASES: readonly ShoppingPhaseConfig[] = [
+  {
+    id: 'A-sa-vormittag',
+    shortLabel: 'Phase A',
+    title: 'Sa Vormittag',
+    subtitle: '02.01., 09:00–11:40 · Vor Schlüssel',
+    hint: 'Cluster Furuset / Alnabru (IKEA Furuset ab 10:00, Coop Obs ab 08:00, Normal im Furuset Senter ab 10:00).',
+    order: 0,
+  },
+  {
+    id: 'B-sa-nachmittag',
+    shortLabel: 'Phase B',
+    title: 'Sa Nachmittag',
+    subtitle: '02.01., 15:00–18:00 · Nach Zimmer-Check',
+    hint: 'Erst im Wohnheim prüfen, was da ist – Supermarkt-Einkauf ist Pflicht vor dem geschlossenen Sonntag!',
+    order: 1,
+  },
+  {
+    id: 'C-woche-1',
+    shortLabel: 'Phase C',
+    title: 'Erste Woche',
+    subtitle: '04.–10.01. · Winter & Sport',
+    hint: 'Brodder bei Glätte + Supplements (Online-Shops oder vor Ort in Oslo).',
+    order: 2,
+  },
+  {
+    id: 'D-sommer',
+    shortLabel: 'Phase D',
+    title: 'Sommer',
+    subtitle: 'Mai/Juni · Nordnorwegen-Roadtrip',
+    hint: 'Erst kurz vor dem Sommer-Roadtrip besorgen.',
+    order: 3,
+  },
+]
+
 export const SHOPPING_PHASES = [
   'A-sa-vormittag',
   'B-sa-nachmittag',
@@ -96,9 +142,7 @@ export const SHOPPING_PHASES = [
   'D-sommer',
 ] as const
 
-export type ShoppingPhase = (typeof SHOPPING_PHASES)[number]
-
-export const SHOPPING_PHASE_LABELS: Record<ShoppingPhase, string> = {
+export const SHOPPING_PHASE_LABELS: Record<string, string> = {
   'A-sa-vormittag': 'Phase A · Sa Vormittag',
   'B-sa-nachmittag': 'Phase B · Sa Nachmittag',
   'C-woche-1': 'Phase C · Woche 1',
@@ -114,6 +158,44 @@ export interface ShoppingItem {
   bought: boolean
 }
 
+export type PlanStage = string
+
+export interface ArrivalStageConfig {
+  id: string
+  shortLabel: string
+  dateLabel?: string
+  title: string
+  hint?: string
+  order: number
+}
+
+export const DEFAULT_ARRIVAL_STAGES: readonly ArrivalStageConfig[] = [
+  {
+    id: 'tag-1-einzug',
+    shortLabel: 'Tag 1',
+    dateLabel: 'Sa, 02.01.',
+    title: 'Einzug & Shopping',
+    hint: 'Letzter regulärer Einkaufstag vor dem geschlossenen Sonntag – gültigen Ausweis/Reisepass zur SiO-Schlüsselabholung mitnehmen.',
+    order: 0,
+  },
+  {
+    id: 'tag-2-sonntag',
+    shortLabel: 'Tag 2',
+    dateLabel: 'So, 03.01.',
+    title: 'Ankommen & Online-Orga',
+    hint: 'Fast alle regulären Geschäfte sind geschlossen (nur kleine Søndagsåpent-Supermärkte wie Joker/Bunnpris offen).',
+    order: 1,
+  },
+  {
+    id: 'woche-1',
+    shortLabel: 'Woche 1',
+    dateLabel: '04.–10.01.',
+    title: 'Uni, UDI & Alltag',
+    hint: 'Für den UDI-Termin: Ausweis/Reisepass, Zulassungsbescheid, Mietvertrag, EHIC/Auslands-KV & Grant Agreement bereithalten.',
+    order: 2,
+  },
+]
+
 export const PLAN_STAGES = [
   'vorab',
   'tag-1-einzug',
@@ -121,9 +203,7 @@ export const PLAN_STAGES = [
   'woche-1',
 ] as const
 
-export type PlanStage = (typeof PLAN_STAGES)[number]
-
-export const PLAN_STAGE_LABELS: Record<PlanStage, string> = {
+export const PLAN_STAGE_LABELS: Record<string, string> = {
   vorab: 'Vorab (bis 31.12.)',
   'tag-1-einzug': 'Tag 1 · Einzug (02.01.)',
   'tag-2-sonntag': 'Tag 2 · Sonntag (03.01.)',
@@ -165,8 +245,32 @@ export interface PortablePlanFile {
   packingMode: PackingMode
   containers: Container[]
   packingItems: PackingItem[]
+  shoppingPhases?: ShoppingPhaseConfig[]
   shoppingItems: ShoppingItem[]
+  arrivalStages?: ArrivalStageConfig[]
   planTasks: PlanTask[]
+}
+
+export function getSortedShoppingPhases(plan: PortablePlanFile): ShoppingPhaseConfig[] {
+  const source =
+    plan.shoppingPhases && plan.shoppingPhases.length > 0
+      ? plan.shoppingPhases
+      : DEFAULT_SHOPPING_PHASES
+  return source
+    .slice()
+    .sort((a, b) => a.order - b.order)
+    .map((phase, index) => ({ ...phase, order: index }))
+}
+
+export function getSortedArrivalStages(plan: PortablePlanFile): ArrivalStageConfig[] {
+  const source =
+    plan.arrivalStages && plan.arrivalStages.length > 0
+      ? plan.arrivalStages
+      : DEFAULT_ARRIVAL_STAGES
+  return source
+    .slice()
+    .sort((a, b) => a.order - b.order)
+    .map((stage, index) => ({ ...stage, order: index }))
 }
 
 // --- Storage- & UI-Hilfstypen (nicht Teil von PortablePlanFile) ---

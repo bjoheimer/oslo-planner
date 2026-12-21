@@ -1,82 +1,112 @@
 import { useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
-import { Check, Clock, Info, Pencil, Plus } from 'lucide-react'
+import {
+  Check,
+  Clock,
+  Columns3,
+  Info,
+  ListChecks,
+  Pencil,
+  Plus,
+  Settings2,
+} from 'lucide-react'
 import { usePlan } from '../../state/usePlan.ts'
-import type { PlanTask } from '../../types.ts'
+import { getSortedArrivalStages } from '../../types.ts'
+import type { ArrivalStageConfig, PlanTask } from '../../types.ts'
+import {
+  DeleteStageModal,
+  StageEditModal,
+  StageManagerModal,
+} from '../shared/StageConfigModals.tsx'
+import type { StageConfigEntry, StageConfigPayload } from '../shared/StageConfigModals.tsx'
+import { AnkunftBoardView } from './AnkunftBoardView.tsx'
 import { PlanTaskModal } from './PlanTaskModal.tsx'
-import type { PlanTaskPatch } from './PlanTaskModal.tsx'
-
-const ARRIVAL_STAGES = ['tag-1-einzug', 'tag-2-sonntag', 'woche-1'] as const
-type ArrivalStage = (typeof ARRIVAL_STAGES)[number]
-
-interface StageMeta {
-  id: ArrivalStage
-  shortLabel: string
-  dateLabel: string
-  title: string
-  hint: string
-}
-
-const STAGE_META: StageMeta[] = [
-  {
-    id: 'tag-1-einzug',
-    shortLabel: 'Tag 1',
-    dateLabel: 'Sa, 02.01.',
-    title: 'Einzug & Shopping',
-    hint: 'Letzter regulärer Einkaufstag vor dem geschlossenen Sonntag – gültigen Ausweis/Reisepass zur SiO-Schlüsselabholung mitnehmen.',
-  },
-  {
-    id: 'tag-2-sonntag',
-    shortLabel: 'Tag 2',
-    dateLabel: 'So, 03.01.',
-    title: 'Ankommen & Online-Orga',
-    hint: 'Fast alle regulären Geschäfte sind geschlossen (nur kleine Søndagsåpent-Supermärkte wie Joker/Bunnpris offen).',
-  },
-  {
-    id: 'woche-1',
-    shortLabel: 'Woche 1',
-    dateLabel: '04.–10.01.',
-    title: 'Uni, UDI & Alltag',
-    hint: 'Für den UDI-Termin: Ausweis/Reisepass, Zulassungsbescheid, Mietvertrag, EHIC/Auslands-KV & Grant Agreement bereithalten.',
-  },
-]
+import type { PlanTaskPatch, StageOption } from './PlanTaskModal.tsx'
 
 interface AnkunftViewProps {
   hideCompleted: boolean
 }
 
+function toStageEntry(stage: ArrivalStageConfig): StageConfigEntry {
+  return {
+    id: stage.id,
+    shortLabel: stage.shortLabel,
+    title: stage.title,
+    secondary: stage.dateLabel,
+    hint: stage.hint,
+    order: stage.order,
+  }
+}
+
 export function AnkunftView({ hideCompleted }: AnkunftViewProps) {
   const { state, dispatch, showToast } = usePlan()
   const plan = state.plan!
+  const isLocked = plan.isPackingLocked
 
-  const [activeStage, setActiveStage] = useState<ArrivalStage>('tag-1-einzug')
+  const stages = useMemo(() => getSortedArrivalStages(plan), [plan])
+
+  const [viewMode, setViewMode] = useState<'board' | 'focus'>('board')
+  const [activeStage, setActiveStage] = useState<string>(stages[0]?.id ?? '')
   const [quickTime, setQuickTime] = useState('')
   const [quickTitle, setQuickTitle] = useState('')
   const [editingTask, setEditingTask] = useState<PlanTask | null>(null)
 
-  const currentMeta = STAGE_META.find((m) => m.id === activeStage) ?? STAGE_META[0]
+  const [managerOpen, setManagerOpen] = useState(false)
+  const [stageModalState, setStageModalState] = useState<{
+    open: boolean
+    mode: 'create' | 'edit'
+    entry: StageConfigEntry | null
+  }>({ open: false, mode: 'create', entry: null })
+  const [deleteStageTarget, setDeleteStageTarget] = useState<StageConfigEntry | null>(null)
+
+  const effectiveActiveStage = stages.some((s) => s.id === activeStage)
+    ? activeStage
+    : (stages[0]?.id ?? '')
+  const currentMeta = stages.find((s) => s.id === effectiveActiveStage) ?? stages[0]
 
   const stageStats = useMemo(() => {
-    const map: Record<ArrivalStage, { done: number; total: number; percent: number }> = {
-      'tag-1-einzug': { done: 0, total: 0, percent: 0 },
-      'tag-2-sonntag': { done: 0, total: 0, percent: 0 },
-      'woche-1': { done: 0, total: 0, percent: 0 },
+    const map: Record<string, { done: number; total: number; percent: number }> = {}
+    for (const s of stages) {
+      map[s.id] = { done: 0, total: 0, percent: 0 }
     }
     for (const task of plan.planTasks) {
       if (task.stage === 'vorab') continue
+      if (!map[task.stage]) {
+        map[task.stage] = { done: 0, total: 0, percent: 0 }
+      }
       map[task.stage].total += 1
       if (task.done) map[task.stage].done += 1
     }
-    for (const s of ARRIVAL_STAGES) {
-      const { done, total } = map[s]
-      map[s].percent = total > 0 ? Math.round((done / total) * 100) : 0
+    for (const s of stages) {
+      const { done, total } = map[s.id]
+      map[s.id].percent = total > 0 ? Math.round((done / total) * 100) : 0
     }
     return map
-  }, [plan.planTasks])
+  }, [stages, plan.planTasks])
+
+  const taskCountsByStage = useMemo(() => {
+    const map: Record<string, number> = {}
+    for (const s of stages) map[s.id] = 0
+    for (const task of plan.planTasks) {
+      if (task.stage === 'vorab') continue
+      map[task.stage] = (map[task.stage] ?? 0) + 1
+    }
+    return map
+  }, [stages, plan.planTasks])
+
+  const arrivalTasks = useMemo(
+    () =>
+      plan.planTasks.filter((task) => {
+        if (task.stage === 'vorab') return false
+        if (hideCompleted && task.done) return false
+        return true
+      }),
+    [plan.planTasks, hideCompleted],
+  )
 
   const stageTasks = useMemo(
-    () => plan.planTasks.filter((task) => task.stage === activeStage),
-    [plan.planTasks, activeStage],
+    () => plan.planTasks.filter((task) => task.stage === effectiveActiveStage),
+    [plan.planTasks, effectiveActiveStage],
   )
 
   const visibleTasks = useMemo(
@@ -84,12 +114,25 @@ export function AnkunftView({ hideCompleted }: AnkunftViewProps) {
     [stageTasks, hideCompleted],
   )
 
+  const stageOptions = useMemo<StageOption[]>(
+    () =>
+      stages.map((s) => ({
+        id: s.id,
+        label: s.dateLabel ? `${s.shortLabel} · ${s.dateLabel} — ${s.title}` : `${s.shortLabel} · ${s.title}`,
+      })),
+    [stages],
+  )
+
+  const stageEntries = useMemo(() => stages.map(toStageEntry), [stages])
+  const showBoardOnDesktop = !isLocked && viewMode === 'board'
+  const currentStats = stageStats[effectiveActiveStage] ?? { done: 0, total: 0, percent: 0 }
+
   function handleQuickAdd(event: FormEvent) {
     event.preventDefault()
     const trimmedTitle = quickTitle.trim()
     if (!trimmedTitle) return
-    const payload: { stage: ArrivalStage; title: string; timeWindow?: string } = {
-      stage: activeStage,
+    const payload: { stage: string; title: string; timeWindow?: string } = {
+      stage: effectiveActiveStage,
       title: trimmedTitle,
     }
     const trimmedTime = quickTime.trim()
@@ -98,6 +141,26 @@ export function AnkunftView({ hideCompleted }: AnkunftViewProps) {
     setQuickTitle('')
     setQuickTime('')
     showToast(`„${trimmedTitle}“ hinzugefügt.`, 'success')
+  }
+
+  function handleBoardQuickAdd(stageId: string, title: string, timeWindow: string) {
+    const payload: { stage: string; title: string; timeWindow?: string } = {
+      stage: stageId,
+      title,
+    }
+    if (timeWindow !== '') payload.timeWindow = timeWindow
+    dispatch({ type: 'ADD_PLAN_TASK', task: payload })
+    showToast(`„${title}“ hinzugefügt.`, 'success')
+  }
+
+  function handleMoveTask(id: string, targetStageId: string) {
+    const task = plan.planTasks.find((t) => t.id === id)
+    if (!task || task.stage === targetStageId) return
+    const target = stages.find((s) => s.id === targetStageId)
+    dispatch({ type: 'MOVE_PLAN_TASK', id, targetStageId })
+    if (target) {
+      showToast(`„${task.title}“ nach ${target.shortLabel} verschoben.`, 'info')
+    }
   }
 
   function handleSaveTask(id: string, patch: PlanTaskPatch) {
@@ -116,9 +179,50 @@ export function AnkunftView({ hideCompleted }: AnkunftViewProps) {
     })
   }
 
-  const currentStats = stageStats[activeStage]
+  function handleSubmitStageModal(payload: StageConfigPayload, id?: string) {
+    if (stageModalState.mode === 'create' || !id) {
+      dispatch({
+        type: 'ADD_ARRIVAL_STAGE',
+        stage: {
+          shortLabel: payload.shortLabel,
+          title: payload.title,
+          dateLabel: payload.secondary,
+          hint: payload.hint,
+        },
+      })
+      showToast(`Abschnitt „${payload.shortLabel} · ${payload.title}“ angelegt.`, 'success')
+    } else {
+      dispatch({
+        type: 'UPDATE_ARRIVAL_STAGE',
+        id,
+        patch: {
+          shortLabel: payload.shortLabel,
+          title: payload.title,
+          dateLabel: payload.secondary,
+          hint: payload.hint,
+        },
+      })
+      showToast(`Abschnitt „${payload.shortLabel} · ${payload.title}“ aktualisiert.`, 'success')
+    }
+  }
 
-  return (
+  function handleConfirmDeleteStage(stageId: string, targetStageId?: string) {
+    const target = stages.find((s) => s.id === stageId)
+    dispatch({ type: 'DELETE_ARRIVAL_STAGE', id: stageId, targetStageId })
+    if (effectiveActiveStage === stageId && targetStageId) {
+      setActiveStage(targetStageId)
+    }
+    showToast(
+      target ? `Abschnitt „${target.shortLabel}“ gelöscht.` : 'Abschnitt gelöscht.',
+      'info',
+    )
+  }
+
+  function handleReorderStage(id: string, direction: 'up' | 'down') {
+    dispatch({ type: 'REORDER_ARRIVAL_STAGE', id, direction })
+  }
+
+  const focusViewContent = (
     <div className="lg:grid lg:grid-cols-[280px_minmax(0,1fr)] lg:items-start lg:gap-6">
       {/* Desktop Split-View: Linke Abschnitts-Navigation */}
       <aside className="hidden lg:sticky lg:top-[88px] lg:flex lg:flex-col lg:gap-4">
@@ -130,9 +234,9 @@ export function AnkunftView({ hideCompleted }: AnkunftViewProps) {
             Zeitplan-Abschnitte
           </h3>
           <div className="space-y-1">
-            {STAGE_META.map((meta) => {
-              const stats = stageStats[meta.id]
-              const active = meta.id === activeStage
+            {stages.map((meta) => {
+              const stats = stageStats[meta.id] ?? { done: 0, total: 0, percent: 0 }
+              const active = meta.id === effectiveActiveStage
               return (
                 <button
                   key={meta.id}
@@ -147,8 +251,9 @@ export function AnkunftView({ hideCompleted }: AnkunftViewProps) {
                   }`}
                 >
                   <div className="flex items-baseline justify-between gap-2">
-                    <span className="text-sm font-semibold text-[var(--ink-primary)]">
-                      {meta.shortLabel} · {meta.dateLabel}
+                    <span className="truncate text-sm font-semibold text-[var(--ink-primary)]">
+                      {meta.shortLabel}
+                      {meta.dateLabel ? ` · ${meta.dateLabel}` : ''}
                     </span>
                     <span className="shrink-0 tabular-nums text-xs font-medium text-[var(--ink-secondary)]">
                       {stats.done}/{stats.total}
@@ -167,26 +272,37 @@ export function AnkunftView({ hideCompleted }: AnkunftViewProps) {
           </div>
         </section>
 
-        <div className="flex items-start gap-2.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--accent-plan-tint)]/55 p-3.5 text-xs leading-relaxed text-[var(--ink-primary)]">
-          <Info
-            className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent-plan)]"
-            aria-hidden="true"
-          />
-          <p>{currentMeta.hint}</p>
-        </div>
+        {currentMeta?.hint && (
+          <div className="flex items-start gap-2.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--accent-plan-tint)]/55 p-3.5 text-xs leading-relaxed text-[var(--ink-primary)]">
+            <Info
+              className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent-plan)]"
+              aria-hidden="true"
+            />
+            <p>{currentMeta.hint}</p>
+          </div>
+        )}
       </aside>
 
       {/* Rechte Arbeitsfläche (und Mobile Fokus-Ansicht) */}
       <div className="min-w-0 space-y-3">
-        {/* Mobile: 3-Tab-Abschnitts-Stepper */}
+        {/* Mobile: Abschnitts-Stepper */}
         <div
           role="tablist"
           aria-label="Ankunfts-Abschnitt wählen"
-          className="grid grid-cols-3 gap-1.5 lg:hidden"
+          className={
+            stages.length <= 3
+              ? 'grid gap-1.5 lg:hidden'
+              : '-mx-3 flex gap-1.5 overflow-x-auto px-3 pb-0.5 lg:hidden'
+          }
+          style={
+            stages.length <= 3
+              ? { gridTemplateColumns: `repeat(${stages.length}, minmax(0, 1fr))` }
+              : undefined
+          }
         >
-          {STAGE_META.map((meta) => {
-            const stats = stageStats[meta.id]
-            const active = meta.id === activeStage
+          {stages.map((meta) => {
+            const stats = stageStats[meta.id] ?? { done: 0, total: 0, percent: 0 }
+            const active = meta.id === effectiveActiveStage
             return (
               <button
                 key={meta.id}
@@ -195,13 +311,17 @@ export function AnkunftView({ hideCompleted }: AnkunftViewProps) {
                 aria-selected={active}
                 data-testid={`mobile-stage-${meta.id}`}
                 onClick={() => setActiveStage(meta.id)}
-                className={`flex min-h-[52px] flex-col items-center justify-center rounded-lg border px-1.5 transition-colors ${
+                className={`flex min-h-[52px] flex-col items-center justify-center rounded-lg border px-2 transition-colors ${
+                  stages.length > 3 ? 'shrink-0 min-w-[84px]' : ''
+                } ${
                   active
                     ? 'border-[var(--accent-plan)] bg-[var(--accent-plan)] text-white'
                     : 'border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--ink-primary)]'
                 }`}
               >
-                <span className="text-xs font-bold leading-tight">{meta.shortLabel}</span>
+                <span className="whitespace-nowrap text-xs font-bold leading-tight">
+                  {meta.shortLabel}
+                </span>
                 <span className="mt-0.5 tabular-nums text-[11px] leading-tight opacity-85">
                   {stats.done}/{stats.total}
                 </span>
@@ -211,28 +331,47 @@ export function AnkunftView({ hideCompleted }: AnkunftViewProps) {
         </div>
 
         {/* Mobile: Abschnitts-Hinweis */}
-        <div className="flex items-start gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--accent-plan-tint)]/55 px-3 py-2.5 text-xs leading-relaxed text-[var(--ink-primary)] lg:hidden">
-          <Info
-            className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent-plan)]"
-            aria-hidden="true"
-          />
-          <div>
-            <p className="font-semibold">
-              {currentMeta.shortLabel} · {currentMeta.dateLabel} — {currentMeta.title}
-            </p>
-            <p className="mt-0.5 text-[var(--ink-secondary)]">{currentMeta.hint}</p>
+        {currentMeta && (
+          <div className="flex items-start gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--accent-plan-tint)]/55 px-3 py-2.5 text-xs leading-relaxed text-[var(--ink-primary)] lg:hidden">
+            <Info
+              className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent-plan)]"
+              aria-hidden="true"
+            />
+            <div className="min-w-0 flex-1">
+              <p className="font-semibold">
+                {currentMeta.shortLabel}
+                {currentMeta.dateLabel ? ` · ${currentMeta.dateLabel}` : ''} — {currentMeta.title}
+              </p>
+              {currentMeta.hint && (
+                <p className="mt-0.5 text-[var(--ink-secondary)]">{currentMeta.hint}</p>
+              )}
+            </div>
           </div>
-        </div>
+        )}
 
         {/* Abschnitts-Kopf + Quick-Add */}
         <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3.5">
-          <div className="flex items-baseline justify-between gap-2 pb-3">
-            <h3 className="text-sm font-bold text-[var(--ink-primary)]">
-              {currentMeta.shortLabel} ({currentMeta.dateLabel}) · {currentMeta.title}
-            </h3>
-            <span className="shrink-0 tabular-nums text-xs font-semibold text-[var(--ink-secondary)]">
-              {currentStats.done} / {currentStats.total} erledigt
-            </span>
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-3">
+            <div>
+              <h3 className="text-sm font-bold text-[var(--ink-primary)]">
+                {currentMeta?.shortLabel}
+                {currentMeta?.dateLabel ? ` (${currentMeta.dateLabel})` : ''} · {currentMeta?.title}
+              </h3>
+              <span className="tabular-nums text-xs font-semibold text-[var(--ink-secondary)]">
+                {currentStats.done} / {currentStats.total} erledigt
+              </span>
+            </div>
+
+            {!isLocked && (
+              <button
+                type="button"
+                onClick={() => setManagerOpen(true)}
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 text-xs font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--bg-subtle)] lg:hidden"
+              >
+                <Settings2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                Abschnitte
+              </button>
+            )}
           </div>
 
           <form
@@ -253,7 +392,7 @@ export function AnkunftView({ hideCompleted }: AnkunftViewProps) {
               data-testid="ankunft-quick-add-title"
               value={quickTitle}
               onChange={(e) => setQuickTitle(e.target.value)}
-              placeholder={`Neue Aufgabe für ${currentMeta.shortLabel}…`}
+              placeholder={`Neue Aufgabe für ${currentMeta?.shortLabel ?? 'Abschnitt'}…`}
               aria-label="Neue Aufgabe hinzufügen"
               className="min-h-[44px] w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-secondary)]"
             />
@@ -274,8 +413,8 @@ export function AnkunftView({ hideCompleted }: AnkunftViewProps) {
           <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-5 py-10 text-center">
             <p className="text-sm font-semibold text-[var(--ink-primary)]">
               {hideCompleted && stageTasks.length > 0
-                ? `Alle Aufgaben für ${currentMeta.shortLabel} sind erledigt!`
-                : `Noch keine Aufgaben für ${currentMeta.shortLabel}.`}
+                ? `Alle Aufgaben für ${currentMeta?.shortLabel ?? 'diesen Abschnitt'} sind erledigt!`
+                : `Noch keine Aufgaben für ${currentMeta?.shortLabel ?? 'diesen Abschnitt'}.`}
             </p>
           </div>
         ) : (
@@ -343,15 +482,138 @@ export function AnkunftView({ hideCompleted }: AnkunftViewProps) {
           </ul>
         )}
       </div>
+    </div>
+  )
+
+  return (
+    <div className="space-y-4">
+      {/* Desktop Toolbar (nur im Planungsmodus) */}
+      {!isLocked && (
+        <div className="hidden flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-2.5 lg:flex">
+          <div
+            role="group"
+            aria-label="Ansicht wechseln"
+            className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-0.5"
+          >
+            <button
+              type="button"
+              data-testid="ankunft-view-board"
+              aria-pressed={viewMode === 'board'}
+              onClick={() => setViewMode('board')}
+              className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-md px-3 text-xs font-semibold transition-colors ${
+                viewMode === 'board'
+                  ? 'bg-[var(--accent-plan)] text-white'
+                  : 'text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]'
+              }`}
+            >
+              <Columns3 className="h-3.5 w-3.5" aria-hidden="true" />
+              Board
+            </button>
+            <button
+              type="button"
+              data-testid="ankunft-view-focus"
+              aria-pressed={viewMode === 'focus'}
+              onClick={() => setViewMode('focus')}
+              className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-md px-3 text-xs font-semibold transition-colors ${
+                viewMode === 'focus'
+                  ? 'bg-[var(--accent-plan)] text-white'
+                  : 'text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]'
+              }`}
+            >
+              <ListChecks className="h-3.5 w-3.5" aria-hidden="true" />
+              Fokus
+            </button>
+          </div>
+
+          <button
+            type="button"
+            data-testid="manage-arrival-stages-btn"
+            onClick={() => setManagerOpen(true)}
+            className="inline-flex h-9 items-center gap-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 text-xs font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
+          >
+            <Settings2 className="h-3.5 w-3.5" aria-hidden="true" />
+            Abschnitte verwalten
+          </button>
+        </div>
+      )}
+
+      {/* Desktop Board-Ansicht (nur entsperrt + Desktop) */}
+      {showBoardOnDesktop && (
+        <div className="hidden lg:block">
+          <AnkunftBoardView
+            stages={stages}
+            tasks={arrivalTasks}
+            allTasksByStage={stageStats}
+            hideCompleted={hideCompleted}
+            onToggleTask={(id) => dispatch({ type: 'TOGGLE_PLAN_TASK', id })}
+            onMoveTask={handleMoveTask}
+            onEditTask={(task) => setEditingTask(task)}
+            onDeleteTask={handleDeleteTask}
+            onQuickAddTask={handleBoardQuickAdd}
+            onEditStage={(stage) =>
+              setStageModalState({ open: true, mode: 'edit', entry: toStageEntry(stage) })
+            }
+            onDeleteStage={(stage) => setDeleteStageTarget(toStageEntry(stage))}
+            onReorderStage={handleReorderStage}
+            onAddStage={() => setStageModalState({ open: true, mode: 'create', entry: null })}
+          />
+        </div>
+      )}
+
+      {/* Fokus-Ansicht */}
+      <div className={showBoardOnDesktop ? 'lg:hidden' : 'block'}>{focusViewContent}</div>
 
       <PlanTaskModal
         open={editingTask !== null}
         task={editingTask}
-        allowedStages={ARRIVAL_STAGES}
+        stageOptions={stageOptions}
         onClose={() => setEditingTask(null)}
         onSave={handleSaveTask}
         onDelete={handleDeleteTask}
       />
+
+      {!isLocked && (
+        <>
+          <StageManagerModal
+            open={managerOpen}
+            title="Ankunfts-Abschnitte verwalten"
+            entityLabel="Abschnitt"
+            stages={stageEntries}
+            itemCounts={taskCountsByStage}
+            onClose={() => setManagerOpen(false)}
+            onAdd={() => setStageModalState({ open: true, mode: 'create', entry: null })}
+            onEdit={(entry) => setStageModalState({ open: true, mode: 'edit', entry })}
+            onDelete={(entry) => setDeleteStageTarget(entry)}
+            onReorder={handleReorderStage}
+          />
+
+          <StageEditModal
+            open={stageModalState.open}
+            mode={stageModalState.mode}
+            initial={stageModalState.entry}
+            entityLabel="Abschnitt"
+            shortLabelPlaceholder="z. B. Woche 2"
+            titlePlaceholder="z. B. Alltag & Orientierung"
+            secondaryLabel="Datum / Zeitraum"
+            secondaryPlaceholder="z. B. 11.–17.01."
+            hintPlaceholder="Kurzer Hinweis für diesen Zeitplan-Abschnitt"
+            onClose={() => setStageModalState((prev) => ({ ...prev, open: false }))}
+            onSubmit={handleSubmitStageModal}
+          />
+
+          <DeleteStageModal
+            open={deleteStageTarget !== null}
+            stage={deleteStageTarget}
+            allStages={stageEntries}
+            itemCount={deleteStageTarget ? (taskCountsByStage[deleteStageTarget.id] ?? 0) : 0}
+            entityLabel="Abschnitt"
+            itemLabelSingular="Aufgabe"
+            itemLabelPlural="Aufgaben"
+            onClose={() => setDeleteStageTarget(null)}
+            onConfirm={handleConfirmDeleteStage}
+          />
+        </>
+      )}
     </div>
   )
 }
